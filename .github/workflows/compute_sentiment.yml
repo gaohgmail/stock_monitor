@@ -1,0 +1,61 @@
+name: Compute Sentiment (existing code)
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [compute_sentiment]
+  push:
+    paths:
+      - 'data/raw/*_收盘行情.csv'
+      - 'data/raw/*_收盘指数.csv'
+      - 'metadata/交易日历.csv'
+  schedule:
+    - cron: '35 7 * * 1-5'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compute-sentiment
+  cancel-in-progress: false
+
+jobs:
+  compute-sentiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install pandas and numpy
+        run: pip install --quiet "pandas==2.2.3" "numpy==1.26.4"
+
+      - name: Run existing analyzer
+        run: |
+          python - <<'PY'
+          from tools.data_loader import get_trade_dates
+          from modules.analyzer_market_1 import get_sentiment_trend_report
+          dates = get_trade_dates(count=400)
+          df = get_sentiment_trend_report(dates)
+          print('trade dates:', len(dates))
+          print('computed rows:', len(df))
+          if len(df):
+              print('latest date:', df['日期'].max())
+          PY
+
+      - name: Commit result
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add analysis_results/market_daily/daily_sentiment_trend.csv
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Auto-compute sentiment (existing analyzer): $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git push
