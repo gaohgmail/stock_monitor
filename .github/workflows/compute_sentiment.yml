@@ -73,7 +73,8 @@ jobs:
                   return None
           with io.open(SRC,'r',encoding='utf-8-sig',newline='') as f:
               rows = list(csv.DictReader(f))
-          rows = rows[-KEEP:]
+          # 只保留收盘完整的交易日，跳过未收盘/历史缺口行，避免看板出现假点
+          rows = [r for r in rows if (r.get('收盘_全场涨跌比') or '').strip()][-KEEP:]
           series = []
           for r in rows:
               item = {'date': r['日期']}
