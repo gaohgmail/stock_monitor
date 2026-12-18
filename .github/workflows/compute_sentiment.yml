@@ -48,11 +48,55 @@ jobs:
               print('latest date:', df['日期'].max())
           PY
 
+
+      - name: Export dashboard JSON
+        run: |
+          python - <<'PY'
+          import csv, json, io, datetime
+          SRC = 'analysis_results/market_daily/daily_sentiment_trend.csv'
+          OUT = 'dashboard/sentiment.json'
+          KEEP = 60
+          FIELDS = {
+              '竞价_涨停':'auction_zt','竞价_跌停':'auction_dt','竞价_全场涨跌比':'auction_ud',
+              '竞价_核心溢价':'auction_core','竞价_妖股溢价':'auction_demon',
+              '收盘_涨停':'close_zt','收盘_跌停':'close_dt','收盘_全场涨跌比':'close_ud',
+              '收盘_核心溢价':'close_core','收盘_妖股溢价':'close_demon',
+              '收盘_资金增减':'fund_change','收盘_增减幅':'fund_pct',
+          }
+          def num(s):
+              if s is None or not s.strip():
+                  return None
+              try:
+                  v = float(s)
+                  return int(v) if v == int(v) else round(v, 4)
+              except ValueError:
+                  return None
+          with io.open(SRC,'r',encoding='utf-8-sig',newline='') as f:
+              rows = list(csv.DictReader(f))
+          rows = rows[-KEEP:]
+          series = []
+          for r in rows:
+              item = {'date': r['日期']}
+              for cn, en in FIELDS.items():
+                  item[en] = num(r.get(cn))
+              series.append(item)
+          doc = {
+              'updated': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
+              'days': len(series), 'latest': series[-1] if series else {}, 'series': series,
+          }
+          import os
+          os.makedirs('dashboard', exist_ok=True)
+          with io.open(OUT,'w',encoding='utf-8',newline='\n') as f:
+              json.dump(doc, f, ensure_ascii=False, separators=(',',':'))
+              f.write('\n')
+          print('dashboard json:', doc['days'], 'days, latest', doc['latest'].get('date'))
+          PY
+
       - name: Commit result
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add analysis_results/market_daily/daily_sentiment_trend.csv
+          git add analysis_results/market_daily/daily_sentiment_trend.csv dashboard/sentiment.json
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
