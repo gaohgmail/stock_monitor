@@ -56,13 +56,6 @@ jobs:
           SRC = 'analysis_results/market_daily/daily_sentiment_trend.csv'
           OUT = 'dashboard/sentiment.json'
           KEEP = 60
-          FIELDS = {
-              '竞价_涨停':'auction_zt','竞价_跌停':'auction_dt','竞价_全场涨跌比':'auction_ud',
-              '竞价_核心溢价':'auction_core','竞价_妖股溢价':'auction_demon',
-              '收盘_涨停':'close_zt','收盘_跌停':'close_dt','收盘_全场涨跌比':'close_ud',
-              '收盘_核心溢价':'close_core','收盘_妖股溢价':'close_demon',
-              '收盘_资金增减':'fund_change','收盘_增减幅':'fund_pct',
-          }
           def num(s):
               if s is None or not s.strip():
                   return None
@@ -77,9 +70,10 @@ jobs:
           rows = [r for r in rows if (r.get('收盘_全场涨跌比') or '').strip()][-KEEP:]
           series = []
           for r in rows:
-              item = {'date': r['日期']}
-              for cn, en in FIELDS.items():
-                  item[en] = num(r.get(cn))
+              item = {}
+              for k, v in r.items():
+                  item[k] = v if k == '日期' else num(v)
+              item['date'] = item.pop('日期')
               series.append(item)
           doc = {
               'updated': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
