@@ -475,6 +475,11 @@ def collect_dates():
 
 def calc_derivatives(rows):
     """对齐 calculate_derivatives（在已按日期排序的 rows 上原地补列）。"""
+    def _num(v):
+        # None（如某日只有竞价没收盘导致收盘指标缺失）不可参与减法，
+        # 统一转 0.0；NaN 保持 NaN（NaN 参与运算返回 NaN，不会抛异常）。
+        return 0.0 if v is None else v
+
     for r in rows:
         for p in ("竞价", "收盘"):
             for key in (
@@ -489,7 +494,7 @@ def calc_derivatives(rows):
         total_col = p + "_总额"
         # 列是否存在：只要有任一行有该键（DataFrame 列存在语义）
         if any(total_col in r for r in rows):
-            vals = [r.get(total_col) for r in rows]
+            vals = [_num(r.get(total_col)) for r in rows]
             diff = [0.0] * len(rows)
             pct = [0.0] * len(rows)
             for i in range(1, len(rows)):
@@ -504,7 +509,7 @@ def calc_derivatives(rows):
             col = p + "_" + sub
             if not any(col in r for r in rows):
                 continue
-            vals = [r.get(col) for r in rows]
+            vals = [_num(r.get(col)) for r in rows]
             d = [0] * len(rows)
             for i in range(1, len(rows)):
                 d[i] = vals[i] - vals[i - 1]
