@@ -470,6 +470,16 @@ def collect_dates():
             f = os.path.basename(p)
             if len(f) >= 10 and f[4] == "-" and f[7] == "-":
                 dates.add(f[:10])
+    # 过滤非交易日：GitHub data/raw 里残留了假期空文件（五一/端午/国庆等），
+    # 若被当作交易日收进来，会污染情绪表并让相邻日的 diff 因空值计算错误。
+    cal = load_calendar()
+    if cal:
+        cal_set = set(cal)
+        before = len(dates)
+        dates = {d for d in dates if d in cal_set}
+        dropped = before - len(dates)
+        if dropped:
+            log("collect_dates: 过滤非交易日 %d 个" % dropped)
     return sorted(dates)
 
 
