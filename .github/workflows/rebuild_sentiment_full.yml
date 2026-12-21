@@ -1,0 +1,50 @@
+name: Rebuild Sentiment Full (Artifact Only)
+
+# 独立的补算流水线：只手动触发，不设 push/schedule。
+# 用零依赖脚本在云端全量计算 + 合并历史，结果走 artifact 下载到本地。
+# 关键：本流水线没有 commit/push 步骤，云端 daily_sentiment_trend.csv 原表分毫不动。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Compute full sentiment (merge existing history)
+        run: python scripts/compute_sentiment.py --merge-existing
+
+      - name: Show summary
+        run: |
+          python - <<'PY'
+          import csv, io
+          p = 'analysis_results/market_daily/daily_sentiment_trend.csv'
+          rows = [r for r in csv.reader(io.open(p, encoding='utf-8-sig')) if r]
+          h = rows[0]
+          print('rows(total):', len(rows) - 1)
+          print('first:', rows[1][0], 'last:', rows[-1][0])
+          with io.open('rebuild_summary.txt', 'w', encoding='utf-8') as f:
+              f.write('rows=%d\n' % (len(rows) - 1))
+              f.write('first=%s\n' % rows[1][0])
+              f.write('last=%s\n' % rows[-1][0])
+          PY
+
+      - name: Upload rebuilt table
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentiment_full_rebuilt
+          path: |
+            analysis_results/market_daily/daily_sentiment_trend.csv
+            rebuild_summary.txt
+          retention-days: 7
