@@ -10,8 +10,11 @@ import time
 import datetime
 import pandas as pd
 import easyquotation
-import pywencai
 import sys
+
+# 2026-12-22: 改用仓库内问财工具（wencai_toolkit：标准库客户端+node），不再依赖 PyPI 的 pywencai
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wencai_toolkit'))
+import wencai_compat as pywencai
 import io
 import requests
 import json

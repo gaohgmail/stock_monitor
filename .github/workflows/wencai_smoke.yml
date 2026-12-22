@@ -1,0 +1,49 @@
+name: Wencai Smoke Test
+
+# 手动触发的问财连通性自检（不写任何数据、不提交）：
+# 验证 GitHub Runner 上 node + wencai_toolkit 能正常查询问财（排除出口 IP/接口变动问题）。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wencai-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install pandas (仅 compat 层转 DataFrame 需要)
+        run: pip install --quiet pandas
+
+      - name: Wencai toolkit smoke
+        env:
+          TZ: 'Asia/Shanghai'
+        run: |
+          node --version
+          python --version
+          python wencai_toolkit/wencai_stdlib.py "2026年12月3日涨停" --loop 1 --perpage 5
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, 'wencai_toolkit')
+          import wencai_compat as p
+          for q in ['昨日涨跌停', '本月上市的新股', '2026年12月21日所属概念']:
+              df = p.get(question=q, loop=1, perpage=10)
+              print('[smoke]', q, '->', df.shape, list(df.columns)[:8])
+              if 'code' in df.columns:
+                  print('[smoke] code sample:', df['code'].head(3).tolist())
+          PY
+          echo "[OK] wencai smoke passed"

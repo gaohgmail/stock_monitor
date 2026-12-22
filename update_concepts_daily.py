@@ -12,7 +12,10 @@ import random
 import glob
 import re
 import pandas as pd
-import pywencai
+
+# 2026-12-22: 改用仓库内问财工具（wencai_toolkit：标准库客户端+node），不再依赖 PyPI 的 pywencai
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wencai_toolkit'))
+import wencai_compat as pywencai
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
@@ -33,7 +36,7 @@ DOWNLOAD_CONFIGS = {
         'data_threshold': 3000, 
         'query_delay_range': (3, 6),
         # 只保留代码、名称和行业
-        'keep_cols': ['股票代码', 'code', '股票名称', '所属同花顺行业']
+        'keep_cols': ['股票代码', '股票简称', 'code', '股票名称', '所属同花顺行业']
     },
     '涨跌停数据': {
         'backup_dir': os.path.join(THS_DATA_ROOT, '涨停'),
@@ -42,7 +45,7 @@ DOWNLOAD_CONFIGS = {
         'data_threshold': 0, 
         'query_delay_range': (3, 6),
         # 只保留代码、名称和原因
-        'keep_cols': ['股票代码', 'code', '股票名称', '涨停原因类别']
+        'keep_cols': ['股票代码', '股票简称', 'code', '股票名称', '涨停原因类别']
     },
     '所属概念': {
         'backup_dir': os.path.join(THS_DATA_ROOT, '所属概念'),
@@ -51,7 +54,7 @@ DOWNLOAD_CONFIGS = {
         'data_threshold': 3000,
         'query_delay_range': (3, 6),
         # 只保留代码、名称和概念
-        'keep_cols': ['股票代码', 'code', '股票名称', '所属概念']
+        'keep_cols': ['股票代码', '股票简称', 'code', '股票名称', '所属概念']
     }
 }
 
