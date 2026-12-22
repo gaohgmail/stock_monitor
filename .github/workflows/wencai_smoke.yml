@@ -47,3 +47,16 @@ jobs:
                   print('[smoke] code sample:', df['code'].head(3).tolist())
           PY
           echo "[OK] wencai smoke passed"
+
+      - name: Full pagination check (5588 rows, ~56 pages)
+        env:
+          TZ: 'Asia/Shanghai'
+        run: |
+          python wencai_toolkit/wencai_stdlib.py "2026年12月21日所属概念" --loop -1 --perpage 100 --out /tmp/concepts_full.csv
+          python - <<'PY'
+          import csv, io
+          rows = list(csv.DictReader(io.open('/tmp/concepts_full.csv', encoding='utf-8-sig')))
+          print('[full] rows:', len(rows), 'unique codes:', len({r['股票代码'] for r in rows}))
+          assert len(rows) > 5000, 'full pagination returned too few rows'
+          print('[OK] full pagination passed')
+          PY
