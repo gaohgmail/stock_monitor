@@ -17,6 +17,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 数据仓已搬到 HuggingFace（GAOH17/stock-monitor-data），只读拉一份到 data/ 供零依赖脚本读取
+      - name: Clone data repo (HuggingFace) into data/
+        run: |
+          git clone --depth 1 "https://GAOH17:${{ secrets.HF_TOKEN }}@huggingface.co/datasets/GAOH17/stock-monitor-data" data
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

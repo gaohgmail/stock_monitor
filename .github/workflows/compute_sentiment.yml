@@ -6,9 +6,7 @@ on:
     types: [compute_sentiment]
   push:
     paths:
-      - 'data/raw/*_收盘行情.csv'
-      - 'data/raw/*_收盘指数.csv'
-      - 'metadata/交易日历.csv'
+      - 'metadata/交易日历.csv'   # 收盘数据触发已改为 run_script.yml 里 dispatch（data 搬到 HF 后 GitHub 不再有 data/）
   schedule:
     - cron: '35 7 * * 1-5'
 
