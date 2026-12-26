@@ -140,6 +140,20 @@ EN2CN = {
 
 # ==================== 2. 工具函数 ====================
 
+CALENDAR_PATH = "metadata/交易日历.csv"   # 交易日历（update_calendar.yml 每年 12 月末自动更新，到次年底）
+
+def is_trade_day(day):
+    """判断某天(YYYY-MM-DD)是否在交易日历里。日历缺失/读不到/为空 返回 None(未知)。"""
+    try:
+        with open(CALENDAR_PATH, "r", encoding="utf-8-sig") as f:
+            dates = {ln.strip() for ln in f if re.match(r"^\d{4}-\d{2}-\d{2}$", ln.strip())}
+        if not dates:
+            return None
+        return day in dates
+    except Exception as e:
+        print(f"⚠️ 读取交易日历失败: {e}")
+        return None
+
 def is_save_time():
     # 1. 检查是否为 GitHub Actions 环境中的手动或外部触发
     event_name = os.environ.get("GITHUB_EVENT_NAME")
@@ -147,6 +161,15 @@ def is_save_time():
     # workflow_dispatch 是你在 GitHub 页面点运行
     # repository_dispatch 是你从 Streamlit 按钮点运行
     if event_name in ["workflow_dispatch", "repository_dispatch"]:
+        # 2026-12-26: 强制保存加非交易日保护 —— 周末/节假日手点运行(多为测试)不再写当天假数据
+        # 日历读不到或覆盖不到这天时(返回 None)保守放行，按原逻辑强制保存，避免误拦真交易日
+        today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).strftime("%Y-%m-%d")
+        td = is_trade_day(today)
+        if td is False:
+            print(f"💡 触发源为 {event_name}，但今天 {today} 不在交易日历里（非交易日），不强制保存")
+            return False
+        if td is None:
+            print(f"⚠️ 交易日历 {CALENDAR_PATH} 读不到或不覆盖 {today}，跳过非交易日检查，按原逻辑强制保存")
         print(f"💡 检测到触发源为 {event_name}，将强制保存数据...")
         return True
         
@@ -270,7 +293,7 @@ if not df_real_c.empty:
         send_dingtalk_msg(msg)
         print(f"⏰ 当前脚本执行时间 (北京): {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     else:
-        msg = f"【股票分析之Github】ℹ️ 脚本运行完成，但当前时间不在保存时段内。"
+        msg = f"【股票分析之Github】ℹ️ 脚本运行完成，但当前不在保存时段/非交易日（今日未写入数据）。"
         print(msg)
         send_dingtalk_msg(msg)
         print(f"⏰ 当前脚本执行时间 (北京): {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")

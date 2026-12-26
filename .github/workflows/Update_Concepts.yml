@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       # 数据仓已搬到 HuggingFace（GAOH17/stock-monitor-data），clone 到 data/ 供概念更新读写
       - name: Clone data repo (HuggingFace) into data/
@@ -23,18 +23,18 @@ jobs:
 
       - name: Set up Node.js
         # 【关键补丁】pywencai 必须依赖 Node.js 环境解析 JS 算法
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v7
         with:
           node-version: '18'
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
           python-version: '3.10'
 
       - name: Cache Python Packages
         id: cache-packages
-        uses: actions/cache@v3
+        uses: actions/cache@v6
         with:
           path: ~/.local/lib/python3.10/site-packages
           key: ${{ runner.os }}-concepts-v1-${{ hashFiles('**/requirements.txt') }}

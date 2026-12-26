@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       # 数据仓已搬到 HuggingFace（GAOH17/stock-monitor-data），GitHub 仓只放代码
       - name: Clone data repo (HuggingFace) into data/
@@ -27,19 +27,19 @@ jobs:
           git clone --depth 1 "https://GAOH17:${{ secrets.HF_TOKEN }}@huggingface.co/datasets/GAOH17/stock-monitor-data" data
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
           python-version: '3.10'
 
       - name: Set up Node.js
         # wencai_toolkit/hexin-v.bundle.js 需要 node 生成 hexin-v token
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '20'
 
       - name: Cache Python Packages
         id: cache-packages
-        uses: actions/cache@v3
+        uses: actions/cache@v6
         with:
           path: ~/.local/lib/python3.10/site-packages
           # 增加 v2 后缀强制刷新缓存，解决之前的兼容性错误
@@ -111,3 +111,11 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/gaohgmail/stock_monitor/actions/workflows/compute_sentiment.yml/dispatches \
             -d '{"ref":"main"}'
+
+      - name: DingTalk notify on failure
+        if: failure()
+        run: |
+          MSG="【股票分析之Github】❌ 行情采集 失败\n- 时间: $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M:%S')\n- 详情: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          curl -sS "https://oapi.dingtalk.com/robot/send?access_token=${{ secrets.DINGTALK_TOKEN }}" \
+            -H 'Content-Type: application/json' \
+            -d "{\"msgtype\":\"text\",\"text\":{\"content\":\"$MSG\"}}"

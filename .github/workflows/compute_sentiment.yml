@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # 数据仓已搬到 HuggingFace（GAOH17/stock-monitor-data），这里只读拉一份到 data/
       - name: Clone data repo (HuggingFace) into data/
@@ -31,7 +31,7 @@ jobs:
           git clone --depth 1 "https://GAOH17:${{ secrets.HF_TOKEN }}@huggingface.co/datasets/GAOH17/stock-monitor-data" data
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.10'
 
@@ -99,9 +99,36 @@ jobs:
             echo "No changes to commit"
             exit 0
           fi
+          # 2026-12-26: 只改到 dashboard/sentiment.json 的 updated 时间戳（数据本身没变）→ 不提交，避免每天空跑也产生一条提交
+          if python - <<'PY'
+          import json, subprocess, sys
+          changed = subprocess.run(['git','-c','core.quotepath=false','diff','--cached','--name-only'],capture_output=True,text=True).stdout.split()
+          if changed != ['dashboard/sentiment.json']:
+              sys.exit(1)
+          new = json.load(open('dashboard/sentiment.json',encoding='utf-8'))
+          old = json.loads(subprocess.run(['git','show','HEAD:dashboard/sentiment.json'],capture_output=True,text=True).stdout)
+          new.pop('updated', None); old.pop('updated', None)
+          if new != old:
+              sys.exit(1)
+          print('only "updated" timestamp changed, skip commit')
+          subprocess.run(['git','reset','-q','HEAD','dashboard/sentiment.json'])
+          subprocess.run(['git','checkout','--','dashboard/sentiment.json'])
+          sys.exit(0)
+          PY
+          then
+            exit 0
+          fi
           git commit -m "Auto-compute sentiment (existing analyzer): $(date -u +'%Y-%m-%d %H:%M UTC')"
           for i in 1 2 3; do
             if git push; then break; fi
             echo "push rejected, retry $i"
             git pull --rebase --autostash || true
           done
+
+      - name: DingTalk notify on failure
+        if: failure()
+        run: |
+          MSG="【股票分析之Github】❌ 情绪表计算 失败\n- 时间: $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M:%S')\n- 详情: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          curl -sS "https://oapi.dingtalk.com/robot/send?access_token=${{ secrets.DINGTALK_TOKEN }}" \
+            -H 'Content-Type: application/json' \
+            -d "{\"msgtype\":\"text\",\"text\":{\"content\":\"$MSG\"}}"
