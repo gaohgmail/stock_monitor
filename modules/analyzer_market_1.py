@@ -36,7 +36,8 @@ def _get_yesterday_top_lists(current_date: datetime) -> Tuple[Optional[pd.DataFr
     使用交易日历来准确获取上一个交易日
     """
     # 获取交易日历并使用 date_utils 找到昨日
-    trade_dates = get_trade_dates(count=60)
+    # 修复: 窗口要覆盖被计算的历史日期(以前 count=60 只够算当天, 回算历史日期时会取错"昨日")
+    trade_dates = get_trade_dates(count=400)
     date_list = [d.date() for d in trade_dates]
     yesterday = get_date_context(date_list, current_date)['yesterday']
     
