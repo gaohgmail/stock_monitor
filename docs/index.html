@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A股情绪总表</title>
+<style>
+  :root{--bg:#0f1419;--card:#171e26;--fg:#e6edf3;--sub:#8b98a5;--up:#f0524d;--down:#2ea043;--line:#26313c;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:860px;margin:0 auto;padding:14px;}
+  h1{font-size:18px;margin:0 0 4px;}
+  .sub{color:var(--sub);font-size:12px;}
+  .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0;}
+  .tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;}
+  .tile .k{color:var(--sub);font-size:12px;}
+  .tile .v{font-size:22px;font-weight:600;margin-top:2px;}
+  .tile .s{font-size:12px;color:var(--sub);}
+  .up{color:var(--up)} .down{color:var(--down)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;}
+  .card h2{font-size:14px;margin:0 0 6px;font-weight:600;}
+  canvas{width:100%;height:150px;display:block;}
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  th,td{padding:5px 4px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;}
+  th{color:var(--sub);font-weight:500;}
+  th:first-child,td:first-child{text-align:left;}
+  .scroll{overflow-x:auto;}
+  .links{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;}
+  .links a{display:inline-block;padding:8px 12px;border:1px solid var(--line);border-radius:8px;color:var(--fg);text-decoration:none;background:var(--card);font-size:13px;}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;}
+  .chip{padding:3px 8px;border-radius:6px;background:#1f2933;}
+  .note{color:var(--sub);font-size:11px;margin-top:8px;line-height:1.7;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>A股情绪总表 <span class="sub" style="font-weight:400">GitHub Pages · 静态</span></h1>
+  <div class="sub" id="meta">加载中…</div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card">
+    <h2>指数涨跌幅（收盘）</h2>
+    <div class="chips" id="idx"></div>
+  </div>
+
+  <div class="card">
+    <h2>收盘 全场涨跌比（近 60 日）</h2>
+    <canvas id="c_ratio"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>收盘 总额 / 涨停 / 跌停（近 60 日）</h2>
+    <canvas id="c_amt"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>竞价快照（最新交易日）</h2>
+    <div class="chips" id="auc"></div>
+  </div>
+
+  <div class="card">
+    <h2>近 20 个交易日明细（收盘）</h2>
+    <div class="scroll"><table id="tbl"></table></div>
+  </div>
+
+  <div class="links">
+    <a href="./data.json" target="_blank">data.json</a>
+    <a href="https://github.com/gaohgmail/stock_monitor" target="_blank">GitHub 仓库</a>
+    <a href="https://github.com/gaohgmail/stock_monitor/actions/workflows/compute_sentiment.yml" target="_blank">去 Actions 手动触发重算</a>
+    <a href="https://github.com/gaohgmail/stock_monitor/actions/workflows/run_script.yml" target="_blank">去 Actions 手动触发采集</a>
+  </div>
+  <div class="note">
+    纯静态页：数据来自仓库 <code>dashboard/sentiment.json</code>（由 compute_sentiment 流水线更新后同步到 docs/data.json）。<br>
+    页面本身不能计算也不能触发流水线——手动触发要点上面 Actions 链接登录 GitHub 后点 Run workflow。
+  </div>
+</div>
+
+<script>
+const $ = s => document.getElementById(s);
+let DATA = null;
+
+function fmt(v, d=2){
+  if (v === null || v === undefined || v === '') return '—';
+  const n = Number(v);
+  if (!isFinite(n)) return '—';
+  return n.toFixed(d).replace(/\.?0+$/,'');
+}
+function cls(v){ if(v>0) return 'up'; if(v<0) return 'down'; return ''; }
+function el(tag, cls_, html){ const e=document.createElement(tag); if(cls_) e.className=cls_; if(html!==undefined) e.innerHTML=html; return e; }
+
+function tile(k, v, s, vcls){
+  const d = el('div','tile');
+  d.appendChild(el('div','k',k));
+  d.appendChild(el('div','v '+(vcls||''), v));
+  if (s) d.appendChild(el('div','s', s));
+  return d;
+}
+
+function render(){
+  const s = DATA.series || [];
+  const last = DATA.latest || {};
+  const prev = s.length > 1 ? s[s.length-2] : {};
+  $('meta').textContent = `最新交易日 ${last.date || '—'} · ${s.length} 个交易日 · 生成于 ${DATA.updated || '—'}`;
+
+  const chg = (last['收盘_总额']!=null && prev['收盘_总额']!=null) ? last['收盘_总额']-prev['收盘_总额'] : null;
+  const ratio = last['收盘_全场涨跌比'];
+  $('tiles').innerHTML = '';
+  $('tiles').appendChild(tile('收盘总额（亿）', fmt(last['收盘_总额'],1), chg==null?'':('较前日 '+fmt(chg,1)), ''));
+  $('tiles').appendChild(tile('涨停 / 跌停', `${fmt(last['收盘_涨停'],0)} / ${fmt(last['收盘_跌停'],0)}`, `强力 ${fmt(last['收盘_强力'],0)} · 极弱 ${fmt(last['收盘_极弱'],0)}`));
+  $('tiles').appendChild(tile('涨跌比（全场）', fmt(ratio), `上涨 ${fmt(last['收盘_上涨'],0)} · 下跌 ${fmt(last['收盘_下跌'],0)}`, ratio>=1?'up':(ratio<0.5?'down':'')));
+  $('tiles').appendChild(tile('前15成交占比 %', fmt(last['收盘_前15占比']), `科创额 ${fmt(last['收盘_科创额'],0)} 亿`, ''));
+
+  const chips = [
+    ['上证', last['收盘_上证涨跌幅']], ['深证', last['收盘_深证涨跌幅']],
+    ['创业', last['收盘_创业涨跌幅']], ['科创50', last['收盘_科创涨跌幅']],
+  ];
+  $('idx').innerHTML = chips.map(([n,v])=>`<span class="chip">${n} <b class="${cls(v)}">${fmt(v)}%</b></span>`).join('')
+    + `<span class="chip">核心溢价 <b class="${cls(last['收盘_核心溢价'])}">${fmt(last['收盘_核心溢价'])}</b></span>`
+    + `<span class="chip">核心赚钱 <b class="${cls(last['收盘_核心赚钱'])}">${fmt(last['收盘_核心赚钱'])}</b></span>`
+    + `<span class="chip">妖股赚钱 <b class="${cls(last['收盘_妖股赚钱'])}">${fmt(last['收盘_妖股赚钱'])}</b></span>`;
+
+  $('auc').innerHTML = [
+    ['竞价总额', fmt(last['竞价_总额'],1)+' 亿', ''],
+    ['竞价涨停/跌停', `${fmt(last['竞价_涨停'],0)} / ${fmt(last['竞价_跌停'],0)}`, ''],
+    ['竞价涨跌比', fmt(last['竞价_全场涨跌比']), ''],
+    ['竞价核心溢价', fmt(last['竞价_核心溢价']), cls(last['竞价_核心溢价'])],
+    ['竞价妖股溢价', fmt(last['竞价_妖股溢价']), cls(last['竞价_妖股溢价'])],
+  ].map(([k,v,c])=>`<span class="chip">${k} <b class="${c}">${v}</b></span>`).join('');
+
+  // 明细表
+  const cols = [['收盘_总额','总额',1],['收盘_涨停','涨停',0],['收盘_跌停','跌停',0],['收盘_全场涨跌比','涨跌比',2],
+                ['收盘_上证涨跌幅','上证%',2],['收盘_深证涨跌幅','深证%',2],['收盘_创业涨跌幅','创业%',2],['收盘_科创涨跌幅','科创%',2]];
+  const rows = s.slice(-20).reverse();
+  let html = '<thead><tr><th>日期</th>' + cols.map(c=>`<th>${c[1]}</th>`).join('') + '</tr></thead><tbody>';
+  for (const r of rows){
+    html += `<tr><td>${r.date}</td>` + cols.map(([k,_,d])=>{
+      const v = r[k];
+      const c = k.includes('涨跌幅') ? cls(v) : '';
+      return `<td class="${c}">${fmt(v,d)}</td>`;
+    }).join('') + '</tr>';
+  }
+  $('tbl').innerHTML = html + '</tbody>';
+
+  drawCharts(s);
+}
+
+function setupCanvas(id){
+  const cv = $(id), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx,w,h};
+}
+
+function drawCharts(s){
+  // 涨跌比：柱状图，>1 红 <1 绿
+  {
+    const {ctx,w,h} = setupCanvas('c_ratio');
+    const pad = {l:28,r:6,t:8,b:18};
+    const vals = s.map(r=>Number(r['收盘_全场涨跌比'])).map(v=>isFinite(v)?v:null);
+    const max = Math.max(1.2, ...vals.filter(v=>v!=null));
+    const n = s.length, bw = (w-pad.l-pad.r)/Math.max(n,1);
+    ctx.clearRect(0,0,w,h);
+    ctx.strokeStyle='#26313c'; ctx.fillStyle='#8b98a5'; ctx.font='10px sans-serif';
+    [0,0.5,1,max].forEach(t=>{
+      const y = h-pad.b-(t/max)*(h-pad.t-pad.b);
+      ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+      ctx.fillText(String(+t.toFixed(2)), 2, y+3);
+    });
+    vals.forEach((v,i)=>{ if(v==null) return;
+      const x = pad.l+i*bw+bw*0.15, bwid = Math.max(1,bw*0.7);
+      const y = h-pad.b-(Math.min(v,max)/max)*(h-pad.t-pad.b);
+      ctx.fillStyle = v>=1 ? '#f0524d' : '#2ea043';
+      ctx.fillRect(x, y, bwid, h-pad.b-y);
+    });
+    ctx.fillStyle='#8b98a5';
+    ctx.fillText(s[0]?.date?.slice(5) || '', pad.l, h-4);
+    ctx.fillText(s[s.length-1]?.date?.slice(5) || '', w-46, h-4);
+  }
+  // 总额折线 + 涨停/跌停小点
+  {
+    const {ctx,w,h} = setupCanvas('c_amt');
+    const pad = {l:34,r:6,t:8,b:18};
+    const vals = s.map(r=>Number(r['收盘_总额'])).map(v=>isFinite(v)?v:null);
+    const max = Math.max(...vals.filter(v=>v!=null), 1);
+    const n = s.length;
+    const X = i => pad.l + (n<=1?0:(i/(n-1))*(w-pad.l-pad.r));
+    const Y = v => h-pad.b-(v/max)*(h-pad.t-pad.b);
+    ctx.clearRect(0,0,w,h);
+    ctx.strokeStyle='#26313c'; ctx.fillStyle='#8b98a5'; ctx.font='10px sans-serif';
+    [0,0.5,1].forEach(t=>{
+      const y = h-pad.b-t*(h-pad.t-pad.b);
+      ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+      ctx.fillText(Math.round(max*t)+'亿', 2, y+3);
+    });
+    ctx.beginPath(); ctx.strokeStyle='#4a9eff'; ctx.lineWidth=1.5;
+    let started=false;
+    vals.forEach((v,i)=>{ if(v==null) return;
+      if(!started){ ctx.moveTo(X(i),Y(v)); started=true; } else ctx.lineTo(X(i),Y(v));
+    });
+    ctx.stroke();
+    ctx.fillStyle='#8b98a5';
+    ctx.fillText(s[0]?.date?.slice(5) || '', pad.l, h-4);
+    ctx.fillText(s[s.length-1]?.date?.slice(5) || '', w-46, h-4);
+  }
+}
+
+fetch('./data.json?ts=' + Date.now())
+  .then(r => r.json())
+  .then(d => { DATA = d; render(); })
+  .catch(e => { $('meta').textContent = '数据加载失败：' + e; });
+
+window.addEventListener('resize', () => { if (DATA) drawCharts(DATA.series || []); });
+</script>
+</body>
+</html>

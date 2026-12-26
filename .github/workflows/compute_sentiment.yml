@@ -77,13 +77,18 @@ jobs:
               json.dump(doc, f, ensure_ascii=False, separators=(',',':'))
               f.write('\n')
           print('dashboard json:', doc['days'], 'days, latest', doc['latest'].get('date'))
+          # 2026-12-26: GitHub Pages 静态页（docs/）读 docs/data.json，与 dashboard/sentiment.json 保持同步
+          os.makedirs('docs', exist_ok=True)
+          with io.open('docs/data.json','w',encoding='utf-8',newline='\n') as f:
+              json.dump(doc, f, ensure_ascii=False, separators=(',',':'))
+              f.write('\n')
           PY
 
       - name: Commit result
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add analysis_results/market_daily/daily_sentiment_trend.csv dashboard/sentiment.json
+          git add analysis_results/market_daily/daily_sentiment_trend.csv dashboard/sentiment.json docs/data.json
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
@@ -92,16 +97,18 @@ jobs:
           if python - <<'PY'
           import json, subprocess, sys
           changed = subprocess.run(['git','-c','core.quotepath=false','diff','--cached','--name-only'],capture_output=True,text=True).stdout.split()
-          if changed != ['dashboard/sentiment.json']:
+          json_files = ['dashboard/sentiment.json', 'docs/data.json']   # docs/data.json = Pages 静态页数据源
+          if not changed or any(c not in json_files for c in changed):
               sys.exit(1)
-          new = json.load(open('dashboard/sentiment.json',encoding='utf-8'))
-          old = json.loads(subprocess.run(['git','show','HEAD:dashboard/sentiment.json'],capture_output=True,text=True).stdout)
-          new.pop('updated', None); old.pop('updated', None)
-          if new != old:
-              sys.exit(1)
+          for f in changed:
+              new = json.load(open(f,encoding='utf-8'))
+              old = json.loads(subprocess.run(['git','show','HEAD:'+f],capture_output=True,text=True).stdout)
+              new.pop('updated', None); old.pop('updated', None)
+              if new != old:
+                  sys.exit(1)
           print('only "updated" timestamp changed, skip commit')
-          subprocess.run(['git','reset','-q','HEAD','dashboard/sentiment.json'])
-          subprocess.run(['git','checkout','--','dashboard/sentiment.json'])
+          subprocess.run(['git','reset','-q','HEAD'] + changed)
+          subprocess.run(['git','checkout','--'] + changed)
           sys.exit(0)
           PY
           then
