@@ -21,7 +21,10 @@ from core.service_layer import market_service, DataStatus
 from ui.ui_sentiment_v2 import render_sentiment_dashboard
 from ui.ui_sentiment_analysis_deep import render_sentiment_analysis_deep
 from ui.ui_top15gupiao_v2 import render_top15_dashboard
-from ui.ui_zhangting import analyze_zhangting_stats, render_zhangting_dashboard, render_concept_analysis_tables
+from ui.ui_zhangting import (analyze_zhangting_stats, render_zhangting_dashboard,
+                             render_concept_analysis_tables, render_limit_analysis)
+from ui.ui_limit_structure import render_limit_structure
+from ui.ui_subthemes import render_subthemes
 from ui.ui_concepts import render_concept_dashboard
 from ui.ui_concept_analysis_deep import render_concept_analysis_deep
 
@@ -94,24 +97,35 @@ def main():
 
         st.markdown("---")
         
-        # 3. 页面路由导航
+        # 3. 页面路由导航（按复盘链路分组：情绪 → 涨停 → 题材 → 个股）
         if 'current_page' not in st.session_state:
             st.session_state.current_page = "市场情绪"
-            
-        pages = {
-            "📈 市场情绪": "市场情绪",
-            "🔬 情绪深度分析": "情绪深度分析",
-            "🌪️ 题材共振": "题材共振",
-            "🔬 题材深度分析": "题材深度分析",
-            "🔥 涨停分析": "涨停分析",
-            "🏆 个股趋势": "个股趋势"
-        }
-        
-        for label, p_name in pages.items():
-            if st.button(label, use_container_width=True, 
-                         type="primary" if st.session_state.current_page == p_name else "secondary"):
-                st.session_state.current_page = p_name
-                st.rerun()
+
+        page_groups = [
+            ("📊 情绪", [
+                ("📈 市场情绪", "市场情绪"),
+                ("🔬 情绪深度分析", "情绪深度分析"),
+            ]),
+            ("🔥 涨停", [
+                ("🔥 涨停分析", "涨停分析"),
+                ("🧱 涨停结构", "涨停结构"),
+            ]),
+            ("🌪️ 题材", [
+                ("🌪️ 题材共振", "题材共振"),
+                ("🔬 题材深度分析", "题材深度分析"),
+                ("🧬 题材结构", "题材结构"),
+            ]),
+            ("🏆 个股", [
+                ("🏆 个股趋势", "个股趋势"),
+            ]),
+        ]
+        for group_label, pages in page_groups:
+            st.caption(group_label)
+            for label, p_name in pages:
+                if st.button(label, use_container_width=True, key=f"nav_{p_name}",
+                             type="primary" if st.session_state.current_page == p_name else "secondary"):
+                    st.session_state.current_page = p_name
+                    st.rerun()
         
         st.markdown("---")
         
@@ -185,42 +199,25 @@ def main():
             else:
                 st.warning("⚠️ 暂无Top15数据")
 
-    # 场景 3: 涨停分析
+    # 场景 3: 涨停分析（升级：融合 v3.8 涨跌停页 + 旧版涨停统计/概念分析）
     elif page == "涨停分析":
-        col_auction, col_close = st.columns(2)
-        df_close = None
-        target_dt_close = None
-        
-        with col_auction:
-            st.markdown("#### 🚀 竞价阶段")
-            res_auc = market_service.get_limit_up_data(target_dt, stage="竞价")
-            if res_auc.status == DataStatus.OK:
-                render_zhangting_dashboard(res_auc.data, analyze_zhangting_stats(res_auc.data), target_date=target_dt, stage="竞价")
-            else:
-                st.info("⏳ 竞价数据尚未生成")
-        
-        with col_close:
-            st.markdown("#### 🏁 收盘阶段")
-            res_close = market_service.get_limit_up_data(target_dt, stage="收盘")
-            if res_close.status == DataStatus.OK:
-                df_close = res_close.data
-                target_dt_close = target_dt
-                render_zhangting_dashboard(df_close, analyze_zhangting_stats(df_close), target_date=target_dt_close, stage="收盘", show_concept=False)
-            else:
-                st.info("⏳ 收盘数据尚未生成")
-        
-        if df_close is not None:
-            st.markdown("---")
-            st.markdown("#### 📊 收盘阶段深度分析")
-            render_concept_analysis_tables(df_close, target_dt_close)
+        render_limit_analysis(target_dt)
+
+    # 场景 3.5: 涨停结构（新页：概览对比 / 连板梯队 / 时间结构 / 封单结构 / 跌停结构）
+    elif page == "涨停结构":
+        render_limit_structure(target_dt)
 
     # 场景 4: 题材共振
     elif page == "题材共振":
         render_concept_dashboard(target_dt)
-    
+
     # 场景 6: 题材深度分析
     elif page == "题材深度分析":
         render_concept_analysis_deep(target_dt)
+
+    # 场景 7: 题材结构（新页：v3.8 全市场题材结构与主线判定）
+    elif page == "题材结构":
+        render_subthemes(target_dt)
 
 if __name__ == "__main__":
     main()
