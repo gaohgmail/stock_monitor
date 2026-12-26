@@ -145,17 +145,16 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     </div>
   </div>
   <div class="tabs" id="tabs">
-    <div class="tab on" data-page="p1">收盘总览</div>
-    <div class="tab" data-page="p2">竞价总览</div>
-    <div class="tab" data-page="p3">情绪分位</div>
-    <div class="tab" data-page="p4">明细</div>
-    <div class="tab" data-page="p5">口径说明</div>
+    <div class="tab on" data-page="p1">总览</div>
+    <div class="tab" data-page="p2">情绪分位</div>
+    <div class="tab" data-page="p3">明细</div>
+    <div class="tab" data-page="p4">口径说明</div>
   </div>
 </div>
 
 <div class="banner">
   <div class="banner-in">
-    <span><span class="dot"></span><b id="banTitle">收盘总览</b></span>
+    <span><span class="dot"></span><b id="banTitle">总览 · 收盘 + 竞价</b></span>
     <span>数据日期：<b id="banDate">--</b></span>
     <span>区间：<b id="banRange">--</b></span>
     <span>数据生成：<b id="banUpd">--</b></span>
@@ -164,29 +163,22 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
 
 <div class="wrap">
 
-  <!-- ===== 收盘总览 ===== -->
+  <!-- ===== 总览（收盘 + 竞价 同页） ===== -->
   <div class="page on" id="p1">
     <div class="sec">收盘核心指标 <span class="tag hot" id="sec1Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
     <div class="grid" id="g1"></div>
     <div class="sec">盘面结构与情绪锚 <span class="tag">收盘</span></div>
     <div class="panel" id="struct1"></div>
+    <div class="sec">竞价核心指标 <span class="tag hot" id="sec2Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
+    <div class="grid" id="g2"></div>
+    <div class="sec">盘面结构与情绪锚 <span class="tag">竞价</span></div>
+    <div class="panel" id="struct2"></div>
     <div class="sec">趋势 <span class="tag" id="sec1Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg1" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
     <div class="row2">
       <div class="panel chart-panel"><h4>收盘总额趋势（亿元）<span class="hint" id="h_amt1"></span></h4><div id="ch_amt1"></div></div>
       <div class="panel chart-panel"><h4>收盘涨跌比趋势<span class="hint" id="h_ratio1"></span></h4><div id="ch_ratio1"></div></div>
       <div class="panel chart-panel"><h4>收盘 涨停 / 跌停（家）<span class="hint" id="h_lim1"></span></h4><div id="ch_lim1"></div></div>
       <div class="panel chart-panel"><h4>收盘 前15成交占比（%）<span class="hint" id="h_top1"></span></h4><div id="ch_top1"></div></div>
-    </div>
-  </div>
-
-  <!-- ===== 竞价总览 ===== -->
-  <div class="page" id="p2">
-    <div class="sec">竞价核心指标 <span class="tag hot" id="sec2Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
-    <div class="grid" id="g2"></div>
-    <div class="sec">盘面结构与情绪锚 <span class="tag">竞价</span></div>
-    <div class="panel" id="struct2"></div>
-    <div class="sec">趋势 <span class="tag" id="sec2Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg2" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
-    <div class="row2">
       <div class="panel chart-panel"><h4>竞价总额趋势（亿元）<span class="hint" id="h_amt2"></span></h4><div id="ch_amt2"></div></div>
       <div class="panel chart-panel"><h4>竞价涨跌比趋势<span class="hint" id="h_ratio2"></span></h4><div id="ch_ratio2"></div></div>
       <div class="panel chart-panel"><h4>竞价 涨停 / 跌停（家）<span class="hint" id="h_lim2"></span></h4><div id="ch_lim2"></div></div>
@@ -195,7 +187,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   </div>
 
   <!-- ===== 情绪分位 ===== -->
-  <div class="page" id="p3">
+  <div class="page" id="p2">
     <div class="sec">情绪分位 <span class="tag" id="sec3Date"></span>
       <span class="push"><span class="hint">切换口径：</span>
         <span class="seg" id="pctMode">
@@ -208,7 +200,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   </div>
 
   <!-- ===== 明细 ===== -->
-  <div class="page" id="p4">
+  <div class="page" id="p3">
     <div class="sec">全字段明细 <span class="tag clean" id="detailCount"></span></div>
     <div class="panel">
       <div class="detail-toolbar">
@@ -229,7 +221,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   </div>
 
   <!-- ===== 口径说明 ===== -->
-  <div class="page" id="p5">
+  <div class="page" id="p4">
     <div class="sec">口径说明 <span class="tag">v3.8 展示层适配 · GitHub Pages</span></div>
     <div class="note" id="noteBox"></div>
   </div>
@@ -594,6 +586,7 @@ function renderNote() {
     <ul>
       <li>顶部下拉按月分组选择交易日；<b>◀ / ▶</b> 逐日切换；“最新”回到最新交易日；键盘 <code>←</code> <code>→</code> 同样可用。</li>
       <li>切换日期会联动所有标签页（卡片、盘面结构、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
+      <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标 + 盘面结构，再是竞价核心指标 + 盘面结构，趋势图同样按收盘 4 张、竞价 4 张顺序排列，共用一个窗口切换。</li>
       <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日）；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
     </ul>
     <h4>使用提示</h4>
@@ -605,11 +598,10 @@ function renderNote() {
 
 /* ===== 页面控制 ===== */
 function updateBanner() {
-  let t = '收盘总览';
-  if (state.page === 'p2') t = '竞价总览';
-  else if (state.page === 'p3') t = '情绪分位 · ' + (state.pctMode === 'auction' ? '竞价' : '收盘');
-  else if (state.page === 'p4') t = '全字段明细 · 69 列总表';
-  else if (state.page === 'p5') t = '口径说明';
+  let t = '总览 · 收盘 + 竞价';
+  if (state.page === 'p2') t = '情绪分位 · ' + (state.pctMode === 'auction' ? '竞价' : '收盘');
+  else if (state.page === 'p3') t = '全字段明细 · 69 列总表';
+  else if (state.page === 'p4') t = '口径说明';
   $('#banTitle').textContent = t;
 }
 function render() {
@@ -619,7 +611,7 @@ function render() {
   $('#banRange').textContent = ROWS[0]['日期'] + ' ~ ' + ROWS[ROWS.length - 1]['日期'] + '（' + ROWS.length + '日）';
   updateBanner();
   $('#sec1Date').textContent = dt; $('#sec2Date').textContent = dt;
-  $('#sec1Trend').textContent = dt; $('#sec2Trend').textContent = dt;
+  $('#sec1Trend').textContent = dt;
   syncWinSeg();
   renderCards('close', '1'); renderStructure('close', '1'); renderCharts('close', '1');
   renderCards('auction', '2'); renderStructure('auction', '2'); renderCharts('auction', '2');
@@ -642,13 +634,13 @@ function stepDate(delta) {
   const n = Math.max(0, Math.min(ROWS.length - 1, state.cur + delta));
   if (n === state.cur) return;
   state.cur = n; render();
-  if (state.page === 'p4') requestAnimationFrame(scrollDetailToSelected);
+  if (state.page === 'p3') requestAnimationFrame(scrollDetailToSelected);
 }
 function setDate(dt) {
   const i = ROWS.findIndex(r => r['日期'] === dt);
   if (i < 0 || i === state.cur) return;
   state.cur = i; render();
-  if (state.page === 'p4') requestAnimationFrame(scrollDetailToSelected);
+  if (state.page === 'p3') requestAnimationFrame(scrollDetailToSelected);
 }
 function showPage(page) {
   state.page = page;
