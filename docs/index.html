@@ -169,7 +169,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     <div class="grid" id="g1"></div>
     <div class="sec">盘面结构与情绪锚 <span class="tag">收盘</span></div>
     <div class="panel" id="struct1"></div>
-    <div class="sec">趋势 <span class="tag" id="sec1Trend"></span><span class="tag">近 30 日窗口（含所选交易日）</span></div>
+    <div class="sec">趋势 <span class="tag" id="sec1Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg1" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
     <div class="row2">
       <div class="panel chart-panel"><h4>收盘总额趋势（亿元）<span class="hint" id="h_amt1"></span></h4><div id="ch_amt1"></div></div>
       <div class="panel chart-panel"><h4>收盘涨跌比趋势<span class="hint" id="h_ratio1"></span></h4><div id="ch_ratio1"></div></div>
@@ -184,7 +184,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     <div class="grid" id="g2"></div>
     <div class="sec">盘面结构与情绪锚 <span class="tag">竞价</span></div>
     <div class="panel" id="struct2"></div>
-    <div class="sec">趋势 <span class="tag" id="sec2Trend"></span><span class="tag">近 30 日窗口（含所选交易日）</span></div>
+    <div class="sec">趋势 <span class="tag" id="sec2Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg2" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
     <div class="row2">
       <div class="panel chart-panel"><h4>竞价总额趋势（亿元）<span class="hint" id="h_amt2"></span></h4><div id="ch_amt2"></div></div>
       <div class="panel chart-panel"><h4>竞价涨跌比趋势<span class="hint" id="h_ratio2"></span></h4><div id="ch_ratio2"></div></div>
@@ -244,7 +244,7 @@ const WIN = 30;               // 窗口分位 / 趋势图窗口（交易日数�
 const isNil = v => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
 const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 let ROWS = [], ORIG_COLS = [], DATA = {};
-const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '' };
+const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '', win: 30 };   // win: 趋势图窗口（30/60/90/120/'all'）
 
 function fmtNum(v, d = 2) { return isNil(v) ? '--' : Number(v).toFixed(d); }
 function fmtInt(v) { return isNil(v) ? '--' : String(Math.round(Number(v))); }
@@ -447,7 +447,8 @@ function drawChart(el, opts) {
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(opts.aria || '趋势图')}">${s}</svg>` + legend;
 }
 function renderCharts(mode, sfx) {
-  const i = state.cur, start = Math.max(0, i + 1 - WIN);
+  const i = state.cur, span = state.win === 'all' ? ROWS.length : Math.min(state.win, ROWS.length);
+  const start = Math.max(0, i + 1 - span);
   const seg = ROWS.slice(start, i + 1), dates = seg.map(r => r['日期']);
   const p = mode === 'auction' ? '竞价_' : '收盘_';
   const last = seg[seg.length - 1];
@@ -587,7 +588,7 @@ function renderNote() {
     <ul>
       <li>顶部下拉按月分组选择交易日；<b>◀ / ▶</b> 逐日切换；“最新”回到最新交易日；键盘 <code>←</code> <code>→</code> 同样可用。</li>
       <li>切换日期会联动所有标签页（卡片、盘面结构、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
-      <li>趋势图固定为所选交易日往前 ${WIN} 个交易日窗口。</li>
+      <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日）；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
     </ul>
     <h4>使用提示</h4>
     <ul>
@@ -613,6 +614,7 @@ function render() {
   updateBanner();
   $('#sec1Date').textContent = dt; $('#sec2Date').textContent = dt;
   $('#sec1Trend').textContent = dt; $('#sec2Trend').textContent = dt;
+  syncWinSeg();
   renderCards('close', '1'); renderStructure('close', '1'); renderCharts('close', '1');
   renderCards('auction', '2'); renderStructure('auction', '2'); renderCharts('auction', '2');
   renderPct(); renderDetail();
@@ -649,12 +651,20 @@ function showPage(page) {
   updateBanner();
 }
 
+function syncWinSeg() {
+  $$('.chartWin button').forEach(b => b.classList.toggle('on', String(state.win) === b.dataset.win || (state.win === 'all' && b.dataset.win === 'all')));
+}
 function bind() {
   $('#tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) showPage(t.dataset.page); });
   $('#dateSel').addEventListener('change', e => setDate(e.target.value));
   $('#prevBtn').addEventListener('click', () => stepDate(-1));
   $('#nextBtn').addEventListener('click', () => stepDate(1));
   $('#latestBtn').addEventListener('click', () => { if (state.cur !== ROWS.length - 1) { state.cur = ROWS.length - 1; render(); } });
+  $$('.chartWin').forEach(seg => seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const w = b.dataset.win; state.win = w === 'all' ? 'all' : Number(w);
+    syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2');
+  }));
   $('#pctMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.pctMode = b.dataset.mode; renderPct(); updateBanner(); });
   $('#detailGroups').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.group = b.dataset.group; renderDetail(); });
   $('#detailSearch').addEventListener('input', e => { state.q = e.target.value; renderDetail(); });
