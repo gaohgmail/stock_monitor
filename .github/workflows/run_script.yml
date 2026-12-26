@@ -10,12 +10,21 @@ on:
   repository_dispatch: # <--- 核心修改：允许外部 API 触发
     types: [stock_monitor_trigger] # 自定义触发事件名称
 
+permissions:
+  contents: write
+  actions: write
+
 jobs:
   run-script:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
+
+      # 数据仓已搬到 HuggingFace（GAOH17/stock-monitor-data），GitHub 仓只放代码
+      - name: Clone data repo (HuggingFace) into data/
+        run: |
+          git clone --depth 1 "https://GAOH17:${{ secrets.HF_TOKEN }}@huggingface.co/datasets/GAOH17/stock-monitor-data" data
 
       - name: Set up Python
         uses: actions/setup-python@v4
@@ -54,10 +63,47 @@ jobs:
           PYTHONPATH: /home/runner/.local/lib/python3.10/site-packages
         run: python main.py
 
-      - name: Commit and push changes
+      - name: Push new data to HF data repo
+        run: |
+          set -e
+          cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No data changes to push"
+            exit 0
+          fi
+          CHANGED=$(git diff --cached --name-only)
+          echo "$CHANGED" | head -20
+          # 收盘数据有更新时，触发 compute_sentiment（原来靠 GitHub push paths 触发，数据搬走后改由这里触发）
+          if echo "$CHANGED" | grep -q '_收盘行情.csv'; then
+            echo "CLOSE_UPDATED=1" >> "$GITHUB_ENV"
+          fi
+          git commit -m "Auto-update stock data: $(TZ=Asia/Shanghai date +'%F %H:%M:%S')"
+          for i in 1 2 3; do
+            if git push; then break; fi
+            echo "push rejected, retry $i"
+            git pull --rebase --autostash || true
+          done
+
+      - name: Commit 代码.csv (code table) to GitHub
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add data/raw/ 代码.csv
-          git commit -m "Auto-update stock data: $(date +'%Y-%m-%d %H:%M:%S')" || echo "No changes to commit"
+          git add 代码.csv
+          if git diff --cached --quiet; then
+            echo "No change in 代码.csv"
+            exit 0
+          fi
+          git commit -m "Auto-update code table: $(date +'%Y-%m-%d %H:%M:%S')"
           git push
+
+      - name: Trigger Compute Sentiment (only when close data updated)
+        if: env.CLOSE_UPDATED == '1'
+        run: |
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/gaohgmail/stock_monitor/actions/workflows/compute_sentiment.yml/dispatches \
+            -d '{"ref":"main"}'

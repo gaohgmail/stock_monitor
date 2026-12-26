@@ -16,6 +16,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v3
 
+      # 数据仓已搬到 HuggingFace（GAOH17/stock-monitor-data），clone 到 data/ 供概念更新读写
+      - name: Clone data repo (HuggingFace) into data/
+        run: |
+          git clone --depth 1 "https://GAOH17:${{ secrets.HF_TOKEN }}@huggingface.co/datasets/GAOH17/stock-monitor-data" data
+
       - name: Set up Node.js
         # 【关键补丁】pywencai 必须依赖 Node.js 环境解析 JS 算法
         uses: actions/setup-node@v3
@@ -52,13 +57,34 @@ jobs:
         # 执行你指定的路径脚本
         run: python update_concepts_daily.py
 
-      - name: Commit and push changes
+      - name: Push concept data to HF data repo
+        run: |
+          set -e
+          cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No data changes to push"
+            exit 0
+          fi
+          git commit -m "Auto-update concepts data: $(TZ=Asia/Shanghai date +'%F %H:%M:%S')"
+          for i in 1 2 3; do
+            if git push; then break; fi
+            echo "push rejected, retry $i"
+            git pull --rebase --autostash || true
+          done
+
+      - name: Commit metadata/所属概念.csv to GitHub
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          # 根据你的 config.py，需要提交 data 目录下的新数据和 metadata 下的汇总表
-          git add data/同花顺所属概念更新/ metadata/所属概念.csv
-          git commit -m "Auto-update concepts: $(date +'%Y-%m-%d %H:%M:%S')" || echo "No changes to commit"
+          git add metadata/所属概念.csv
+          if git diff --cached --quiet; then
+            echo "No change in metadata/所属概念.csv"
+            exit 0
+          fi
+          git commit -m "Auto-update concepts: $(date +'%Y-%m-%d %H:%M:%S')"
           git push
 
           # --- 新增：发送钉钉通知步骤 ---
