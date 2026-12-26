@@ -2,573 +2,651 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0f1419">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1e3a8a">
 <link rel="icon" href="data:,">
 <title>A股情绪总表 · 收盘/竞价</title>
 <style>
-  :root{
-    --bg:#0f1419; --card:#171e26; --card2:#1b242e; --fg:#e6edf3; --sub:#8b98a5;
-    --up:#f0524d; --down:#2ea043; --line:#26313c; --accent:#4a9eff; --warn:#e3b341;
-  }
-  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
-  html,body{margin:0; background:var(--bg); color:var(--fg);
-    font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;}
-  body{padding-bottom:env(safe-area-inset-bottom);}
-  a{color:var(--accent); text-decoration:none;}
-  .up{color:var(--up);} .down{color:var(--down);} .mut{color:var(--sub);}
-
-  /* ---------- 顶栏 ---------- */
-  header.top{position:sticky; top:0; z-index:20; background:rgba(15,20,25,.92); backdrop-filter:blur(8px);
-    border-bottom:1px solid var(--line); padding-top:env(safe-area-inset-top);}
-  .top-in{max-width:1280px; margin:0 auto; padding:10px 14px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px;}
-  .title{font-size:17px; font-weight:700; letter-spacing:.3px; white-space:nowrap;}
-  .badge{font-size:11px; font-weight:400; color:var(--sub); border:1px solid var(--line); border-radius:999px; padding:1px 8px; margin-left:6px; white-space:nowrap;}
-  .meta{color:var(--sub); font-size:12px; flex:1 1 auto; min-width:0;}
-  .tools{display:flex; gap:8px; align-items:center; margin-left:auto;}
-  .seg{display:flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; background:var(--card);}
-  .seg button{border:0; background:transparent; color:var(--sub); font-size:12px; padding:6px 10px; cursor:pointer; min-height:32px;}
-  .seg button.on{background:#243240; color:var(--fg); font-weight:600;}
-  .btn{border:1px solid var(--line); background:var(--card); color:var(--fg); border-radius:9px; padding:6px 12px; font-size:12px; cursor:pointer; min-height:32px;}
-  .btn:active{background:#243240;}
-
-  /* ---------- 主体 ---------- */
-  .wrap{max-width:1280px; margin:0 auto; padding:12px 14px 28px;}
-  .card{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:0 0 12px;}
-  .card h2{font-size:13.5px; margin:0 0 8px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
-  .card h2 .hint{font-weight:400; font-size:11.5px; color:var(--sub);}
-
-  .hero{display:flex; flex-direction:column; gap:6px; border-color:#2c3a48; background:linear-gradient(180deg,#1a2330,#171e26);}
-  .hero .line{font-size:13.5px; line-height:1.7;}
-  .hero .line b{font-weight:600;}
-
-  /* KPI 卡 */
-  .kpis{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:12px;}
-  .tile{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; min-width:0;}
-  .tile .k{color:var(--sub); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-  .tile .v{font-size:21px; font-weight:700; margin-top:2px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-  .tile .v small{font-size:12px; font-weight:400; color:var(--sub); margin-left:3px;}
-  .tile .s{font-size:11.5px; color:var(--sub); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-
-  /* 网格 */
-  .grid2{display:grid; grid-template-columns:1fr; gap:12px; margin-bottom:12px;}
-  .charts{display:grid; grid-template-columns:1fr; gap:12px;}
-  .charts > .card{margin:0;}
-
-  /* 通用小表格（指数 / 竞价对比） */
-  .kv{width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;}
-  .kv th,.kv td{padding:6px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap;}
-  .kv th:first-child,.kv td:first-child{text-align:left; color:var(--sub);}
-  .kv th{font-weight:500; color:var(--sub); font-size:12px;}
-  .kv tr:last-child td{border-bottom:0;}
-
-  /* 明细表 */
-  .tabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;}
-  .tabs button{border:1px solid var(--line); background:var(--card2); color:var(--sub); border-radius:999px; padding:5px 12px; font-size:12.5px; cursor:pointer; min-height:32px;}
-  .tabs button.on{background:#243240; color:var(--fg); border-color:#3a4b5c; font-weight:600;}
-  .scroll{overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--line); border-radius:10px;}
-  .scroll.nob{border:0; border-radius:0;}
-  table.data{width:100%; border-collapse:separate; border-spacing:0; font-size:12.5px; font-variant-numeric:tabular-nums;}
-  table.data th, table.data td{padding:6px 8px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap;}
-  table.data th{position:sticky; top:0; background:#1c252f; color:var(--sub); font-weight:500; font-size:12px; z-index:1;}
-  table.data th:first-child, table.data td:first-child{position:sticky; left:0; background:#1c252f; text-align:left; z-index:2; border-right:1px solid var(--line);}
-  table.data thead th:first-child{z-index:3;}
-  table.data tbody tr:nth-child(even) td{background:#141b22;}
-  table.data tbody tr:nth-child(even) td:first-child{background:#19212a;}
-  table.data tbody tr:last-child td{border-bottom:0;}
-  .scroll-hint{color:var(--sub); font-size:11px; margin-top:6px;}
-
-  /* 图 */
-  .chart-box{width:100%; position:relative;}
-  .chart-box svg{display:block; width:100%; height:auto; touch-action:pan-y;}
-  .legend{display:flex; flex-wrap:wrap; gap:4px 12px; font-size:11.5px; color:var(--sub); margin-top:4px;}
-  .legend i{display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px;}
-  #tip{position:fixed; z-index:50; pointer-events:none; display:none; background:#0b1015; border:1px solid #3a4b5c; border-radius:8px;
-    padding:7px 9px; font-size:12px; line-height:1.5; box-shadow:0 6px 20px rgba(0,0,0,.45); max-width:260px; white-space:nowrap;}
-  #tip .d{color:var(--sub); margin-bottom:2px;}
-  #tip i{display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px;}
-
-  .links{display:flex; gap:8px; flex-wrap:wrap; margin:4px 0 10px;}
-  .links a{display:inline-block; padding:8px 12px; border:1px solid var(--line); border-radius:9px; color:var(--fg); background:var(--card); font-size:12.5px; min-height:34px;}
-  .note{color:var(--sub); font-size:11.5px; line-height:1.8;}
-  .note code{background:#1b242e; padding:1px 5px; border-radius:4px; font-size:11px;}
-
-  /* ---------- 平板 ---------- */
-  @media (min-width:640px){
-    .top-in{padding:12px 20px;}
-    .title{font-size:19px;}
-    .wrap{padding:16px 20px 32px;}
-    .kpis{grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px;}
-    .tile .v{font-size:23px;}
-    .card{padding:14px 16px;}
-    .charts{grid-template-columns:repeat(2,minmax(0,1fr));}
-    .charts .wide{grid-column:1 / -1;}
-    .grid2{grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;}
-  }
-  /* ---------- 桌面 ---------- */
-  @media (min-width:1024px){
-    body{font-size:14.5px;}
-    .wrap{padding:20px 24px 40px;}
-    .top-in{padding:12px 24px;}
-    .kpis{grid-template-columns:repeat(6,minmax(0,1fr));}
-    .tile{padding:12px 14px;}
-    .tile .v{font-size:24px;}
-    .charts{grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px;}
-    .grid2{gap:14px; margin-bottom:14px;}
-  }
+:root{
+  --bg:#eef1f6;--card:#fff;--ink:#111827;--sub:#6b7280;--line:#e6e9ef;
+  --blue:#1e40af;--blue2:#2563eb;--up:#d92020;--dn:#12924a;--flat:#6b7280;
+  --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;overflow-x:hidden}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;padding-bottom:40px}
+.topbar{position:sticky;top:0;z-index:100;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;box-shadow:0 2px 8px rgba(30,64,175,.25);padding-top:env(safe-area-inset-top)}
+.topbar-in{max-width:1440px;margin:0 auto;padding:9px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.brand{font-size:17px;font-weight:700;letter-spacing:.5px;white-space:nowrap}
+.brand small{display:block;font-size:10px;font-weight:400;opacity:.85;letter-spacing:0}
+.spacer{flex:1}
+.topctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.topctl select,.topctl button{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;outline:none;min-height:30px}
+.topctl select{max-width:150px;color:#fff}
+.topctl select option,.topctl select optgroup{color:#111;background:#fff}
+.topctl button:hover{background:rgba(255,255,255,.28)}
+.topctl button:active{transform:translateY(1px)}
+.topctl button:disabled{opacity:.35;cursor:default}
+.tabs{max-width:1440px;margin:0 auto;padding:0 14px;display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;padding:9px 15px;color:rgba(255,255,255,.75);font-size:13px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;user-select:none}
+.tab.on{color:#fff;font-weight:600;border-bottom-color:#fff}
+.banner{max-width:1440px;margin:10px auto 0;padding:0 14px}
+.banner-in{background:linear-gradient(135deg,#eff6ff,#dbeafe);border:1px solid #93c5fd;border-left:4px solid #2563eb;border-radius:8px;padding:9px 13px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:12px;color:#1e40af}
+.banner-in b{font-size:14px;color:#1e3a8a}
+.banner-in .dot{width:7px;height:7px;background:#2563eb;border-radius:50%;display:inline-block;margin-right:5px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.wrap{max-width:1440px;margin:0 auto;padding:0 14px}
+.page{display:none}.page.on{display:block}
+.sec{margin:14px 0 8px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sec::before{content:"";width:4px;height:15px;background:var(--blue2);border-radius:2px}
+.sec .tag{font-size:10px;font-weight:400;color:var(--sub);background:#e5e7eb;border-radius:4px;padding:2px 6px}
+.sec .tag.hot{color:#b45309;background:#fef3c7}
+.sec .tag.clean{color:#1e40af;background:#dbeafe}
+.sec .push{margin-left:auto;display:flex;align-items:center;gap:8px}
+.hint{font-size:10px;font-weight:400;color:var(--sub)}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.mcard{background:var(--card);border-radius:9px;padding:10px 10px 9px;box-shadow:var(--shadow);border:1px solid var(--line);position:relative;overflow:hidden;min-width:0}
+.mcard .lab{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcard .val{font-size:20px;font-weight:700;margin:3px 0 1px;font-variant-numeric:tabular-nums;letter-spacing:-.5px;white-space:nowrap}
+.mcard .chg{font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcard .chg.up{color:var(--up)}.mcard .chg.dn{color:var(--dn)}
+.mcard .pctbar{height:3px;background:#eef0f4;border-radius:2px;margin-top:6px;overflow:hidden}
+.mcard .pctbar i{display:block;height:100%;border-radius:2px;background:var(--blue2)}
+.mcard .pctlab{font-size:10px;color:var(--sub);margin-top:3px}
+.mcard.hl{border-color:#93c5fd;box-shadow:0 0 0 1px #93c5fd inset}
+.panel{background:var(--card);border-radius:10px;padding:13px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:12px}
+.subgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.subbox{min-width:0}
+.subh{font-size:12px;font-weight:700;color:#1f2937;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.statrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:#f8fafc;border:1px solid #eef0f4;border-radius:8px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:10px;color:var(--sub)}
+.stat b{display:block;font-size:19px;font-variant-numeric:tabular-nums;margin-top:1px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{flex:1 1 110px;min-width:100px;max-width:230px;background:#f8fafc;border:1px solid #eef0f4;border-radius:8px;padding:7px 9px}
+.chip .k{font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chart-panel h4{margin:0 0 8px;font-size:12px;color:#374151;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.chart-panel h4 .hint{margin-left:auto}
+.chart{width:100%;height:auto;display:block}
+.empty{padding:28px 0;text-align:center;color:var(--sub);font-size:12px}
+.legend{display:flex;gap:10px 14px;flex-wrap:wrap;font-size:11px;color:var(--sub);margin-top:6px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:8px;border:1px solid #eef0f4}
+table{border-collapse:collapse;width:100%;font-size:12px;min-width:360px}
+th,td{padding:7px 9px;text-align:left;border-bottom:1px solid #eef0f4;white-space:nowrap}
+th{background:#f8fafc;color:var(--sub);font-weight:600;font-size:11px;position:sticky;top:0;z-index:2}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.dn{color:var(--dn)}.flat{color:var(--flat)}
+.seg{display:inline-flex;background:#e5e7eb;border-radius:6px;padding:2px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;color:#4b5563;font-size:11px;padding:4px 9px;border-radius:4px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:#fff;color:var(--blue);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.detail-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.detail-toolbar input{flex:1 1 190px;min-width:0;max-width:320px;border:1px solid #d9dee7;border-radius:6px;padding:6px 9px;font-size:12px;outline:none;color:var(--ink);background:#fff}
+.detail-toolbar input:focus{border-color:#93c5fd;box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.full{max-height:74vh;overflow:auto;overscroll-behavior:contain}
+.detail-table{width:100%;min-width:max-content;font-size:11.5px}
+.detail-table th,.detail-table td{padding:6px 8px;border-bottom:1px solid #eef0f4;white-space:nowrap}
+.detail-table thead th{position:sticky;top:0;z-index:4;background:#f8fafc}
+.detail-table th:first-child,.detail-table td:first-child{position:sticky;left:0;z-index:3;background:#fff;box-shadow:1px 0 0 var(--line)}
+.detail-table thead th:first-child{z-index:6;background:#f8fafc}
+.detail-table td.date-cell{font-weight:600;color:#1f2937}
+.detail-table tbody tr{cursor:pointer}
+.detail-table tbody tr:hover td{background:#f8fbff}
+.detail-table tbody tr.sel td{background:#eef6ff !important}
+.detail-table tbody tr.sel td.date-cell{color:#1e40af}
+.note{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13px;line-height:1.8}
+.note h4{margin:14px 0 4px;font-size:13px;color:var(--blue)}
+.note h4:first-child{margin-top:0}
+.note code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:11px;color:#b91c1c}
+.note ul{margin:4px 0;padding-left:20px}
+.note p{margin:4px 0}
+footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-height:1.7;padding:0 12px}
+@media(max-width:1200px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:900px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.subgrid{grid-template-columns:1fr}.row2{grid-template-columns:1fr}}
+@media(max-width:820px){.brand{font-size:15px}.mcard .val{font-size:18px}.full{max-height:70vh}}
+@media(max-width:640px){
+  .topbar-in{padding:8px 10px;gap:7px}
+  .brand{flex:1 1 100%;font-size:15px}
+  .spacer{display:none}
+  .topctl{width:100%;justify-content:space-between;gap:6px}
+  .topctl select{flex:1 1 auto;min-width:0;max-width:none}
+  .tabs{padding-left:10px;padding-right:10px}
+  .tab{padding:8px 11px;font-size:12.5px}
+  .banner{padding-left:10px;padding-right:10px}
+  .wrap{padding-left:10px;padding-right:10px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .mcard{padding:8px}
+  .mcard .val{font-size:17px}
+  .chip{flex:1 1 130px}
+  .sec .push{margin-left:0;width:100%}
+  .panel{padding:11px}
+}
+@media(max-width:380px){.mcard .val{font-size:16px}.tab{padding:8px 9px}}
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="top-in">
-    <div class="title">A股情绪总表<span class="badge">GitHub Pages · 静态</span></div>
-    <div class="meta" id="meta">加载中…</div>
-    <div class="tools">
-      <div class="seg" id="rangeSeg" role="group" aria-label="区间">
-        <button data-n="20">20日</button><button data-n="40">40日</button><button data-n="60" class="on">60日</button>
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="brand">A股情绪总表 · 收盘/竞价<small>v3.8 展示层适配 · GitHub Pages 静态 · 69 列总表</small></div>
+    <div class="spacer"></div>
+    <div class="topctl">
+      <select id="dateSel" aria-label="选择交易日"></select>
+      <button id="prevBtn" title="前一交易日（←）" aria-label="前一交易日">◀</button>
+      <button id="nextBtn" title="后一交易日（→）" aria-label="后一交易日">▶</button>
+      <button id="latestBtn">最新</button>
+    </div>
+  </div>
+  <div class="tabs" id="tabs">
+    <div class="tab on" data-page="p1">收盘总览</div>
+    <div class="tab" data-page="p2">竞价总览</div>
+    <div class="tab" data-page="p3">情绪分位</div>
+    <div class="tab" data-page="p4">明细</div>
+    <div class="tab" data-page="p5">口径说明</div>
+  </div>
+</div>
+
+<div class="banner">
+  <div class="banner-in">
+    <span><span class="dot"></span><b id="banTitle">收盘总览</b></span>
+    <span>数据日期：<b id="banDate">--</b></span>
+    <span>区间：<b id="banRange">--</b></span>
+    <span>数据生成：<b id="banUpd">--</b></span>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- ===== 收盘总览 ===== -->
+  <div class="page on" id="p1">
+    <div class="sec">收盘核心指标 <span class="tag hot" id="sec1Date"></span><span class="tag">环比 = 较上一交易日 · 颜色仅表示数值增减</span></div>
+    <div class="grid" id="g1"></div>
+    <div class="sec">盘面结构与情绪锚 <span class="tag">收盘</span></div>
+    <div class="panel" id="struct1"></div>
+    <div class="sec">趋势 <span class="tag" id="sec1Trend"></span><span class="tag">近 30 日窗口（含所选交易日）</span></div>
+    <div class="row2">
+      <div class="panel chart-panel"><h4>收盘总额趋势（亿元）<span class="hint" id="h_amt1"></span></h4><div id="ch_amt1"></div></div>
+      <div class="panel chart-panel"><h4>收盘涨跌比趋势<span class="hint" id="h_ratio1"></span></h4><div id="ch_ratio1"></div></div>
+      <div class="panel chart-panel"><h4>收盘 涨停 / 跌停（家）<span class="hint" id="h_lim1"></span></h4><div id="ch_lim1"></div></div>
+      <div class="panel chart-panel"><h4>收盘 前15成交占比（%）<span class="hint" id="h_top1"></span></h4><div id="ch_top1"></div></div>
+    </div>
+  </div>
+
+  <!-- ===== 竞价总览 ===== -->
+  <div class="page" id="p2">
+    <div class="sec">竞价核心指标 <span class="tag hot" id="sec2Date"></span><span class="tag">环比 = 较上一交易日 · 颜色仅表示数值增减</span></div>
+    <div class="grid" id="g2"></div>
+    <div class="sec">盘面结构与情绪锚 <span class="tag">竞价</span></div>
+    <div class="panel" id="struct2"></div>
+    <div class="sec">趋势 <span class="tag" id="sec2Trend"></span><span class="tag">近 30 日窗口（含所选交易日）</span></div>
+    <div class="row2">
+      <div class="panel chart-panel"><h4>竞价总额趋势（亿元）<span class="hint" id="h_amt2"></span></h4><div id="ch_amt2"></div></div>
+      <div class="panel chart-panel"><h4>竞价涨跌比趋势<span class="hint" id="h_ratio2"></span></h4><div id="ch_ratio2"></div></div>
+      <div class="panel chart-panel"><h4>竞价 涨停 / 跌停（家）<span class="hint" id="h_lim2"></span></h4><div id="ch_lim2"></div></div>
+      <div class="panel chart-panel"><h4>竞价 前15成交占比（%）<span class="hint" id="h_top2"></span></h4><div id="ch_top2"></div></div>
+    </div>
+  </div>
+
+  <!-- ===== 情绪分位 ===== -->
+  <div class="page" id="p3">
+    <div class="sec">情绪分位 <span class="tag" id="sec3Date"></span>
+      <span class="push"><span class="hint">切换口径：</span>
+        <span class="seg" id="pctMode">
+          <button type="button" data-mode="close" class="on">收盘</button>
+          <button type="button" data-mode="auction">竞价</button>
+        </span>
+      </span>
+    </div>
+    <div class="panel" id="pctPanel"></div>
+  </div>
+
+  <!-- ===== 明细 ===== -->
+  <div class="page" id="p4">
+    <div class="sec">全字段明细 <span class="tag clean" id="detailCount"></span></div>
+    <div class="panel">
+      <div class="detail-toolbar">
+        <input id="detailSearch" type="search" placeholder="筛选日期，如 2026-12" aria-label="筛选日期">
+        <div class="seg" id="detailGroups">
+          <button type="button" data-group="all" class="on">全部</button>
+          <button type="button" data-group="auction">竞价</button>
+          <button type="button" data-group="close">收盘</button>
+          <button type="button" data-group="heart">心法</button>
+          <button type="button" data-group="cross">跨日</button>
+          <button type="button" data-group="meta">说明</button>
+        </div>
       </div>
-      <button class="btn" id="reload">刷新</button>
+      <div class="tblwrap full" id="detailWrap">
+        <table id="detailTbl" class="detail-table"></table>
+      </div>
     </div>
   </div>
-</header>
 
-<main class="wrap">
-  <section class="card hero" id="hero"><div class="line mut">加载中…</div></section>
-
-  <section class="kpis" id="kpis"></section>
-
-  <div class="grid2">
-    <section class="card">
-      <h2>指数涨跌幅 <span class="hint">最新交易日 · 竞价 → 收盘</span></h2>
-      <div class="scroll nob"><table class="kv" id="idxTbl"></table></div>
-    </section>
-    <section class="card">
-      <h2>竞价 vs 收盘 <span class="hint">最新交易日</span></h2>
-      <div class="scroll nob"><table class="kv" id="cmpTbl"></table></div>
-    </section>
+  <!-- ===== 口径说明 ===== -->
+  <div class="page" id="p5">
+    <div class="sec">口径说明 <span class="tag">v3.8 展示层适配 · GitHub Pages</span></div>
+    <div class="note" id="noteBox"></div>
   </div>
 
-  <div class="charts" id="charts">
-    <section class="card">
-      <h2>收盘 全场涨跌比 <span class="hint">红 ≥1 · 绿 &lt;1</span></h2>
-      <div class="chart-box" id="c_ratio"></div>
-    </section>
-    <section class="card">
-      <h2>收盘 成交总额（亿） <span class="hint">沪深全市场</span></h2>
-      <div class="chart-box" id="c_amt"></div>
-    </section>
-    <section class="card">
-      <h2>收盘 涨停 / 跌停 / 强力 / 极弱 <span class="hint">家数</span></h2>
-      <div class="chart-box" id="c_limit"></div>
-    </section>
-    <section class="card">
-      <h2>收盘 前15成交占比 % <span class="hint">头部集中度</span></h2>
-      <div class="chart-box" id="c_top15"></div>
-    </section>
-    <section class="card">
-      <h2>核心 / 妖股 赚钱 &amp; 承接 <span class="hint">%</span></h2>
-      <div class="chart-box" id="c_core"></div>
-    </section>
-    <section class="card">
-      <h2>竞价 成交总额（亿） <span class="hint">09:25 竞价快照</span></h2>
-      <div class="chart-box" id="c_auc"></div>
-    </section>
-    <section class="card">
-      <h2>竞价 全场涨跌比 <span class="hint">红 ≥1 · 绿 &lt;1</span></h2>
-      <div class="chart-box" id="c_auc_ratio"></div>
-    </section>
-  </div>
-
-  <section class="card" style="margin-top:12px">
-    <h2>明细 <span class="hint" id="tblHint">近 20 个交易日</span></h2>
-    <div class="tabs" id="tabs">
-      <button data-tab="close" class="on">收盘</button>
-      <button data-tab="auction">竞价</button>
-      <button data-tab="diff">环比变动</button>
-    </div>
-    <div class="scroll"><table class="data" id="tbl"></table></div>
-    <div class="scroll-hint">左右滑动查看更多列（手机/平板）</div>
-  </section>
-
-  <section class="links">
-    <a href="./data.json" target="_blank" rel="noopener">data.json</a>
-    <a href="https://github.com/gaohgmail/stock_monitor" target="_blank" rel="noopener">GitHub 仓库</a>
-    <a href="https://huggingface.co/datasets/GAOH17/stock-monitor-data" target="_blank" rel="noopener">数据仓（HF）</a>
-    <a href="https://github.com/gaohgmail/stock_monitor/actions/workflows/compute_sentiment.yml" target="_blank" rel="noopener">手动触发情绪重算</a>
-    <a href="https://github.com/gaohgmail/stock_monitor/actions/workflows/run_script.yml" target="_blank" rel="noopener">手动触发行情采集</a>
-  </section>
-
-  <div class="note">
-    纯静态页：数据来自仓库 <code>docs/data.json</code>（由 <code>compute_sentiment</code> 流水线把 <code>dashboard/sentiment.json</code> 同步过来；页面只读，不会写数据）。<br>
-    口径：<code>收盘_总额</code> 单位亿元；<code>涨跌比</code> = 上涨家数 / 下跌家数；<code>_diff</code> 列 = 较前日增减；<code>增减幅</code> 以 % 显示；<code>核心溢价 / 妖股溢价</code> 竞价与收盘同值（同一字段），<code>核心赚钱 / 核心承接 / 妖股赚钱 / 妖股承接</code> 为收盘口径。<br>
-    页面适配：手机单列 → 平板两列 → PC 多列；同文件响应式，无外链资源，离线可开。
-  </div>
-</main>
-
-<div id="tip"></div>
+  <footer id="foot"></footer>
+</div>
 
 <script>
 (function(){
-  const $ = s => document.getElementById(s);
-  const state = { data: null, range: 60, tab: 'close' };
-  const NS = 'http://www.w3.org/2000/svg';
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const WIN = 30;               // 窗口分位 / 趋势图窗口（交易日数）
+const isNil = v => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
+const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+let ROWS = [], ORIG_COLS = [], DATA = {};
+const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '' };
 
-  // ---------- 格式化 ----------
-  const isNum = v => v !== null && v !== undefined && v !== '' && isFinite(Number(v));
-  function fmt(v, d){
-    if (!isNum(v)) return '—';
-    const n = Number(v);
-    d = (d === undefined) ? 2 : d;
-    let s = n.toFixed(d);
-    if (d > 0) s = s.replace(/\.?0+$/, '');
-    return s.replace('-', '−');
+function fmtNum(v, d = 2) { return isNil(v) ? '--' : Number(v).toFixed(d); }
+function fmtInt(v) { return isNil(v) ? '--' : String(Math.round(Number(v))); }
+function signedNum(v, d = 2, unit = '') { if (isNil(v)) return '--'; const n = Number(v); return (n > 0 ? '+' : '') + n.toFixed(d) + unit; }
+function signedPct(v, d = 2) { return signedNum(v, d, '%'); }
+function signedRatioPct(v, d = 2) { return isNil(v) ? '--' : signedNum(Number(v) * 100, d, '%'); }
+function signCls(v) { if (isNil(v)) return ''; const n = Number(v); return n > 0 ? 'up' : (n < 0 ? 'dn' : ''); }
+
+function diffOf(i, key) {
+  if (i <= 0) return null;
+  const a = ROWS[i][key], b = ROWS[i - 1][key];
+  if (isNil(a) || isNil(b)) return null;
+  return Number(a) - Number(b);
+}
+function pctOf(i, key) {            // 当前值在最近 WIN 日窗口（含当日）内的百分位
+  const end = i + 1, start = Math.max(0, end - WIN), arr = [];
+  for (let k = start; k < end; k++) { const v = ROWS[k][key]; if (!isNil(v) && !Number.isNaN(Number(v))) arr.push(Number(v)); }
+  const cur = ROWS[i][key];
+  if (!arr.length || isNil(cur)) return null;
+  return arr.filter(x => x <= Number(cur)).length / arr.length * 100;
+}
+function quantile(arr, q) {
+  if (!arr.length) return null;
+  const a = arr.slice().sort((x, y) => x - y);
+  const pos = (a.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return a[lo] + (a[hi] - a[lo]) * (pos - lo);
+}
+
+/* ===== 核心指标卡片（v3.8 样式：值 / 环比 / 窗口分位条） ===== */
+const CARDS = [
+  { k: '总额', kind: 'money', hl: true },
+  { k: '上海额', kind: 'money' },
+  { k: '创业额', kind: 'money' },
+  { k: '科创额', kind: 'money' },
+  { k: '全场涨跌比', kind: 'ratio', hl: true },
+  { k: '涨停', kind: 'int' },
+  { k: '跌停', kind: 'int' },
+  { k: '强力', kind: 'int', label: '强势≥7%' },
+  { k: '极弱', kind: 'int', label: '极弱≤-7%' },
+  { k: '前15占比', kind: 'pct' }
+];
+function cardValue(def, v) {
+  if (isNil(v)) return '--';
+  const n = Number(v);
+  if (def.kind === 'money') return n.toFixed(2) + '亿';
+  if (def.kind === 'int') return Math.round(n) + '家';
+  if (def.kind === 'pct') return n.toFixed(2) + '%';
+  return n.toFixed(2);
+}
+function cardDiff(def, d) {
+  if (isNil(d)) return '--';
+  const n = Number(d), sg = n > 0 ? '+' : '';
+  if (def.kind === 'money') return sg + n.toFixed(2) + '亿';
+  if (def.kind === 'int') return sg + Math.round(n) + '家';
+  if (def.kind === 'pct') return sg + n.toFixed(2) + 'pct';
+  return sg + n.toFixed(2);
+}
+function renderCards(mode, sfx) {
+  const p = mode === 'auction' ? '竞价_' : '收盘_';
+  const i = state.cur, row = ROWS[i];
+  $('#g' + sfx).innerHTML = CARDS.map(def => {
+    const key = p + def.k, v = row[key], d = diffOf(i, key), pct = pctOf(i, key);
+    const dc = isNil(d) ? '' : (d > 0 ? 'up' : (d < 0 ? 'dn' : ''));
+    const label = def.label || def.k;
+    const w = Math.max(0, Math.min(100, pct == null ? 0 : pct));
+    return `<div class="mcard ${def.hl ? 'hl' : ''}">
+      <div class="lab">${label}</div>
+      <div class="val ${dc}">${cardValue(def, v)}</div>
+      <div class="chg ${dc}">较前日 ${cardDiff(def, d)}</div>
+      <div class="pctbar"><i style="width:${w}%"></i></div>
+      <div class="pctlab">窗口分位 ${pct == null ? '--' : pct.toFixed(0) + '%'}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ===== 盘面结构与情绪锚 ===== */
+function renderStructure(mode, sfx) {
+  const p = mode === 'auction' ? '竞价_' : '收盘_';
+  const row = ROWS[state.cur];
+  const idx = [['上证', p + '上证涨跌幅'], ['深证', p + '深证涨跌幅'], ['创业', p + '创业涨跌幅'], ['科创', p + '科创涨跌幅']];
+  const idxHtml = idx.map(([label, key]) => {
+    const v = row[key];
+    return `<div class="chip"><div class="k">${label}${mode === 'auction' ? '竞价' : '收盘'}涨跌幅</div><div class="v ${signCls(v)}">${isNil(v) ? '--' : signedPct(v, 2)}</div></div>`;
+  }).join('');
+  const heartFields = mode === 'auction'
+    ? [['核心溢价', '核心溢价'], ['妖股溢价', '妖股溢价']]
+    : [['核心溢价', '核心溢价'], ['核心赚钱', '核心赚钱'], ['核心承接', '核心承接'], ['妖股溢价', '妖股溢价'], ['妖股赚钱', '妖股赚钱'], ['妖股承接', '妖股承接']];
+  const heartHtml = heartFields.map(([label, k]) => {
+    const v = row[p + k];
+    return `<div class="chip"><div class="k">${label}</div><div class="v ${signCls(v)}">${isNil(v) ? '--' : signedNum(v, 2)}</div></div>`;
+  }).join('');
+  $('#struct' + sfx).innerHTML = `<div class="subgrid">
+    <div class="subbox">
+      <div class="subh">涨跌家数 &amp; 四大指数<span class="hint">单位：家 / %</span></div>
+      <div class="statrow">
+        <div class="stat"><span>上涨家数</span><b>${fmtInt(row[p + '上涨'])}</b></div>
+        <div class="stat"><span>下跌家数</span><b>${fmtInt(row[p + '下跌'])}</b></div>
+      </div>
+      <div class="chips" style="margin-top:8px">${idxHtml}</div>
+    </div>
+    <div class="subbox">
+      <div class="subh">养家心法 · ${mode === 'auction' ? '竞价' : '收盘'}<span class="hint">原表数值（百分点）</span></div>
+      <div class="chips">${heartHtml}</div>
+    </div>
+  </div>`;
+}
+
+/* ===== 趋势图（原生 SVG，v3.8 浅色风） ===== */
+function fmtTick(v) {
+  const a = Math.abs(v);
+  if (a >= 10000) return (v / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+  if (a >= 100) return String(Math.round(v));
+  if (a >= 10) return v.toFixed(1).replace(/\.0$/, '');
+  return v.toFixed(2).replace(/\.?0+$/, '');
+}
+function drawChart(el, opts) {
+  if (!el) return;
+  const dates = opts.dates || [];
+  const series = (opts.series || []).filter(s => s.values.some(v => !isNil(v)));
+  if (!series.length) { el.innerHTML = '<div class="empty">数据不足</div>'; return; }
+  const W = 680, H = 190, L = 46, R = 14, T = 18, B = 28;
+  const n = dates.length;
+  let lo = Infinity, hi = -Infinity;
+  series.forEach(s => s.values.forEach(v => { if (!isNil(v)) { const x = Number(v); if (x < lo) lo = x; if (x > hi) hi = x; } }));
+  if (opts.zero !== false) { lo = Math.min(0, lo); }
+  if (hi === lo) hi = lo + 1;
+  const span = hi - lo;
+  if (opts.zero !== false) hi = hi + span * 0.06; else { lo -= span * 0.08; hi += span * 0.08; }
+  const X = i => L + (n <= 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
+  const Y = v => H - B - (Number(v) - lo) / (hi - lo) * (H - T - B);
+  const slot = (W - L - R) / Math.max(1, n);
+  const XC = i => L + slot * (i + 0.5);
+  let s = '';
+  // 网格与 y 轴刻度
+  for (let k = 0; k <= 3; k++) {
+    const val = lo + (hi - lo) * k / 3, y = Y(val);
+    s += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" stroke="#eef0f4" stroke-width="1"/>`;
+    const tickTxt = hi >= 10000 ? (val / 10000).toFixed(1).replace(/\.0$/, '') + '万' : fmtTick(val);
+    s += `<text x="${L - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#9ca3af">${tickTxt}</text>`;
   }
-  function pct(v){ // 0.0242 -> 2.42%
-    if (!isNum(v)) return '—';
-    return (Number(v) * 100).toFixed(2).replace(/\.?0+$/, '') + '%';
-  }
-  function cls(v){ if (!isNum(v)) return 'mut'; const n = Number(v); return n > 0 ? 'up' : (n < 0 ? 'down' : 'mut'); }
-  function fmtSigned(v, d){
-    if (!isNum(v)) return '—';
-    const n = Number(v);
-    return (n > 0 ? '+' : '') + fmt(n, d);
-  }
-
-  // ---------- 图表 ----------
-  const tip = $('tip');
-  function hideTip(){ tip.style.display = 'none'; }
-  function showTip(html, evt){
-    tip.innerHTML = html;
-    tip.style.display = 'block';
-    const pad = 12;
-    let x = evt.clientX + pad, y = evt.clientY + pad;
-    const r = tip.getBoundingClientRect();
-    if (x + r.width > window.innerWidth - 6) x = Math.max(6, evt.clientX - r.width - pad);
-    if (y + r.height > window.innerHeight - 6) y = Math.max(6, evt.clientY - r.height - pad);
-    tip.style.left = x + 'px'; tip.style.top = y + 'px';
-  }
-
-  function niceStep(span){
-    const raw = span / 4;
-    const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
-    const m = raw / p;
-    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
-  }
-
-  function drawChart(box, cfg){
-    box.innerHTML = '';
-    const W = Math.max(280, box.clientWidth || 320);
-    const H = W < 480 ? 175 : 210;
-    const P = { l: 46, r: 10, t: 12, b: 24 };
-    const labels = cfg.labels || [];
-    const n = labels.length;
-    if (!n) { box.innerHTML = '<div class="mut" style="padding:20px 0;text-align:center">暂无数据</div>'; return; }
-
-    const series = cfg.series.filter(s => s.values && s.values.some(v => isNum(v)));
-    if (!series.length) { box.innerHTML = '<div class="mut" style="padding:20px 0;text-align:center">暂无数据</div>'; return; }
-
-    let vmin = Infinity, vmax = -Infinity;
-    series.forEach(s => s.values.forEach(v => { if (isNum(v)) { const x = Number(v); if (x < vmin) vmin = x; if (x > vmax) vmax = x; } }));
-    if (cfg.zero !== false) { vmin = Math.min(vmin, 0); vmax = Math.max(vmax, 0); }
-    else { const pad = (vmax - vmin) * 0.08 || Math.abs(vmax) * 0.1 || 1; vmin -= pad; vmax += pad; }
-    if (vmin === vmax) { vmax = vmin + 1; }
-    const step = niceStep(vmax - vmin);
-    const lo = Math.floor(vmin / step) * step;
-    const hi = Math.ceil(vmax / step) * step;
-    const yOf = v => P.t + (hi - v) / (hi - lo) * (H - P.t - P.b);
-    const plotW = W - P.l - P.r;
-    const slot = plotW / n;
-    const xCenter = i => P.l + slot * (i + 0.5);
-    const xAt = i => P.l + (n <= 1 ? plotW / 2 : i / (n - 1) * plotW);
-
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.setAttribute('width', W); svg.setAttribute('height', H);
-    svg.style.width = '100%'; svg.style.height = 'auto';
-
-    function add(tag, attrs, text){
-      const e = document.createElementNS(NS, tag);
-      for (const k in attrs) e.setAttribute(k, attrs[k]);
-      if (text !== undefined) e.textContent = text;
-      svg.appendChild(e);
-      return e;
-    }
-
-    // 横向网格 + y 轴刻度
-    for (let v = lo; v <= hi + step * 1e-6; v += step) {
-      const y = yOf(v);
-      add('line', { x1: P.l, x2: W - P.r, y1: y, y2: y, stroke: Math.abs(v) < step * 1e-9 ? '#3a4b5c' : '#26313c', 'stroke-width': 1 });
-      const txt = Math.abs(hi - lo) >= 100 ? Math.round(v) : (Math.abs(step) < 1 ? v.toFixed(2) : v.toFixed(0));
-      add('text', { x: P.l - 6, y: y + 3.5, 'text-anchor': 'end', fill: '#8b98a5', 'font-size': 10.5 }, txt);
-    }
-
-    // x 轴标签（最多 6 个）
-    const maxLabels = W < 480 ? 4 : 6;
-    const stepIdx = Math.max(1, Math.ceil(n / maxLabels));
-    for (let i = 0; i < n; i += stepIdx) {
-      add('text', { x: xAt(i), y: H - 7, 'text-anchor': 'middle', fill: '#8b98a5', 'font-size': 10.5 }, (labels[i] || '').slice(5));
-    }
-    if ((n - 1) % stepIdx !== 0) {
-      add('text', { x: xAt(n - 1), y: H - 7, 'text-anchor': 'end', fill: '#8b98a5', 'font-size': 10.5 }, (labels[n - 1] || '').slice(5));
-    }
-
-    // 数据
-    const bars = series.filter(s => s.type === 'bar');
-    const lines = series.filter(s => s.type !== 'bar');
-    const nb = Math.max(1, bars.length);
-    bars.forEach((s, bi) => {
-      const bw = Math.max(1.5, slot * 0.72 / nb);
-      s.values.forEach((v, i) => {
-        if (!isNum(v)) return;
-        const x = P.l + slot * i + slot * 0.14 + bi * bw;
-        const y = yOf(Number(v));
-        const h = Math.max(1, yOf(0) - y);
-        const color = typeof s.colorFn === 'function' ? s.colorFn(Number(v), i) : s.color;
-        add('rect', { x, y, width: bw, height: h, fill: color, rx: Math.min(2, bw / 3) });
+  (opts.guides || []).forEach(g => {
+    if (g.v < lo || g.v > hi) return;
+    const y = Y(g.v);
+    s += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" stroke="${g.c}" stroke-dasharray="3 3" opacity=".6"/>`;
+    s += `<text x="${L - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="${g.c}">${g.t}</text>`;
+  });
+  // 数据
+  series.forEach(se => {
+    if (se.type === 'bar') {
+      const bw = Math.max(1.5, slot * 0.62);
+      se.values.forEach((v, i) => {
+        if (isNil(v)) return;
+        const num = Number(v), y = Math.min(Y(num), Y(0)), h = Math.max(1, Math.abs(Y(num) - Y(0)));
+        const c = se.colorFn ? se.colorFn(num) : se.color;
+        s += `<rect x="${(XC(i) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${c}" opacity=".82"><title>${dates[i]}：${num.toFixed(2)}</title></rect>`;
       });
-    });
-    lines.forEach(s => {
-      let d = '', open = false;
-      s.values.forEach((v, i) => {
-        if (!isNum(v)) { open = false; return; }
-        const x = xCenter(i), y = yOf(Number(v));
-        d += (open ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1);
-        open = true;
-      });
-      add('path', { d, fill: 'none', stroke: s.color, 'stroke-width': s.width || 1.8, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-      if (s.dots) s.values.forEach((v, i) => { if (isNum(v)) add('circle', { cx: xCenter(i), cy: yOf(Number(v)), r: 2.2, fill: s.color }); });
-    });
-
-    // 交互：按 x 找最近点
-    const guide = add('line', { x1: 0, x2: 0, y1: P.t, y2: H - P.b, stroke: '#8b98a5', 'stroke-width': 1, 'stroke-dasharray': '3,3', opacity: 0 });
-    function nearest(e){
-      const rect = svg.getBoundingClientRect();
-      const scale = W / rect.width;
-      const px = (e.clientX - rect.left) * scale;
-      if (px < P.l || px > W - P.r) return -1;
-      let best = -1, bd = 1e9;
-      for (let i = 0; i < n; i++) { const dd = Math.abs(xCenter(i) - px); if (dd < bd) { bd = dd; best = i; } }
-      return best;
+    } else {
+      let d = '', started = false;
+      se.values.forEach((v, i) => { if (isNil(v)) { started = false; return; } d += `${started ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(Number(v)).toFixed(1)} `; started = true; });
+      s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      let last = -1;
+      for (let i = n - 1; i >= 0; i--) { if (!isNil(se.values[i])) { last = i; break; } }
+      if (last >= 0) s += `<circle cx="${X(last).toFixed(1)}" cy="${Y(Number(se.values[last])).toFixed(1)}" r="3.2" fill="${se.color}" stroke="#fff" stroke-width="1.5"><title>${dates[last]}：${Number(se.values[last]).toFixed(2)}</title></circle>`;
     }
-    svg.addEventListener('pointermove', e => {
-      const i = nearest(e);
-      if (i < 0) { hideTip(); guide.setAttribute('opacity', 0); return; }
-      guide.setAttribute('x1', xCenter(i)); guide.setAttribute('x2', xCenter(i)); guide.setAttribute('opacity', 0.5);
-      let html = `<div class="d">${labels[i]}</div>`;
-      series.forEach(s => {
-        const v = s.values[i];
-        html += `<div><i style="background:${s.color}"></i>${s.name}：${s.fmt ? s.fmt(v) : fmt(v, s.d)}</div>`;
-      });
-      showTip(html, e);
-    });
-    svg.addEventListener('pointerleave', () => { hideTip(); guide.setAttribute('opacity', 0); });
-    svg.addEventListener('pointercancel', () => { hideTip(); guide.setAttribute('opacity', 0); });
+  });
+  // x 轴日期（首/中/末）
+  const idxs = n >= 5 ? [0, Math.floor((n - 1) / 2), n - 1] : [...new Set([0, n - 1])];
+  idxs.forEach((idx, pos) => {
+    const anchor = pos === 0 ? 'start' : (pos === idxs.length - 1 ? 'end' : 'middle');
+    s += `<text x="${X(idx).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}" font-size="9.5" fill="#9ca3af">${String(dates[idx] || '').slice(5)}</text>`;
+  });
+  let legend = '';
+  if (series.length > 1) legend = '<div class="legend">' + series.map(se => `<span><i style="background:${se.color}"></i>${se.name}</span>`).join('') + '</div>';
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(opts.aria || '趋势图')}">${s}</svg>` + legend;
+}
+function renderCharts(mode, sfx) {
+  const i = state.cur, start = Math.max(0, i + 1 - WIN);
+  const seg = ROWS.slice(start, i + 1), dates = seg.map(r => r['日期']);
+  const p = mode === 'auction' ? '竞价_' : '收盘_';
+  const last = seg[seg.length - 1];
+  const amt = seg.map(r => r[p + '总额']);
+  $('#h_amt' + sfx).textContent = `近${seg.length}日 · 最新 ${isNil(last[p + '总额']) ? '--' : Number(last[p + '总额']).toFixed(2) + '亿'}`;
+  drawChart($('#ch_amt' + sfx), { dates, zero: true, aria: '成交总额趋势', series: [{ name: '总额(亿)', type: 'bar', color: '#2563eb', values: amt }] });
 
-    box.appendChild(svg);
+  const ratio = seg.map(r => r[p + '全场涨跌比']);
+  $('#h_ratio' + sfx).textContent = `近${seg.length}日 · 最新 ${fmtNum(last[p + '全场涨跌比'])}（红≥1 · 绿<1）`;
+  drawChart($('#ch_ratio' + sfx), { dates, zero: true, aria: '涨跌比趋势', guides: [{ v: 1, c: '#9ca3af', t: '1' }],
+    series: [{ name: '涨跌比', type: 'bar', color: '#12924a', colorFn: v => v >= 1 ? '#d92020' : '#12924a', values: ratio }] });
 
-    // 图例
-    const lg = document.createElement('div');
-    lg.className = 'legend';
-    lg.innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('');
-    box.appendChild(lg);
-  }
+  $('#h_lim' + sfx).textContent = `最新 涨停 ${fmtInt(last[p + '涨停'])} · 跌停 ${fmtInt(last[p + '跌停'])}`;
+  drawChart($('#ch_lim' + sfx), { dates, zero: true, aria: '涨跌停趋势', series: [
+    { name: '涨停', type: 'line', color: '#d92020', values: seg.map(r => r[p + '涨停']) },
+    { name: '跌停', type: 'line', color: '#12924a', values: seg.map(r => r[p + '跌停']) }
+  ] });
 
-  // ---------- 渲染 ----------
-  function tile(k, v, s, vcls){
-    return `<div class="tile"><div class="k">${k}</div><div class="v ${vcls || ''}">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
-  }
+  $('#h_top' + sfx).textContent = `最新 ${fmtNum(last[p + '前15占比'])}%`;
+  drawChart($('#ch_top' + sfx), { dates, zero: false, aria: '前15占比趋势', series: [
+    { name: '前15占比 %', type: 'line', color: '#7c3aed', values: seg.map(r => r[p + '前15占比']) }
+  ] });
+}
 
-  function sliceRange(){
-    const s = state.data.series || [];
-    return s.slice(-Math.min(state.range, s.length));
-  }
+/* ===== 情绪分位 ===== */
+function fmtMetric(k, v, dash = '--') {
+  if (isNil(v)) return dash;
+  if (k === '前15占比') return Number(v).toFixed(2) + '%';
+  if (['涨停', '跌停', '强力', '极弱'].includes(k)) return fmtInt(v);
+  if (['核心溢价', '核心赚钱', '核心承接', '妖股溢价', '妖股赚钱', '妖股承接'].includes(k)) return signedNum(v, 2);
+  return Number(v).toFixed(2);
+}
+const PCT_ITEMS = ['总额', '上海额', '创业额', '科创额', '全场涨跌比', '上海涨跌比', '创业涨跌比', '科创涨跌比', '涨停', '跌停', '强力', '极弱', '前15占比'];
+const PCT_HEART = { close: ['核心溢价', '核心赚钱', '核心承接', '妖股溢价', '妖股赚钱', '妖股承接'], auction: ['核心溢价', '妖股溢价'] };
+function renderPct() {
+  const mode = state.pctMode, p = mode === 'auction' ? '竞价_' : '收盘_';
+  const i = state.cur, row = ROWS[i], w = Math.min(WIN, i + 1);
+  const items = PCT_ITEMS.concat(PCT_HEART[mode]);
+  let h = `<div class="hint" style="margin-bottom:8px;line-height:1.6">P10 / P50 / P90 = 全样本（本页 ${ROWS.length} 日）分位基准；最后一列 = 当前值在最近 ${w} 日窗口内的分位（含当日）。两者基准不同，不直接横向比较数值大小。</div>`;
+  h += '<div class="tblwrap"><table><thead><tr><th>指标</th><th class="n">当前值</th><th class="n">全样本P10</th><th class="n">全样本P50</th><th class="n">全样本P90</th><th class="n">近' + w + '日分位</th></tr></thead><tbody>';
+  items.forEach(k => {
+    const col = p + k;
+    const full = ROWS.map(r => r[col]).filter(v => !isNil(v) && !Number.isNaN(Number(v))).map(Number);
+    const curVal = row[col], rank = pctOf(i, col);
+    h += `<tr><td>${k}</td><td class="n">${fmtMetric(k, curVal)}</td><td class="n">${fmtMetric(k, quantile(full, .1))}</td><td class="n">${fmtMetric(k, quantile(full, .5))}</td><td class="n">${fmtMetric(k, quantile(full, .9))}</td><td class="n">${rank == null ? '--' : rank.toFixed(0) + '%'}</td></tr>`;
+  });
+  h += '</tbody></table></div>';
+  $('#pctPanel').innerHTML = h;
+  $('#sec3Date').textContent = row['日期'] + ' · ' + (mode === 'auction' ? '竞价' : '收盘');
+  $$('#pctMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+}
 
-  function render(){
-    const d = state.data, all = d.series || [], last = d.latest || {};
-    const cur = sliceRange();
-    const prevIdx = all.length - 2, prev = all[prevIdx] || {};
-    document.title = `A股情绪总表 · ${last.date || ''}`;
-    $('meta').textContent = `最新交易日 ${last.date || '—'} · 显示 ${cur.length} 日（共 ${all.length}）· 生成于 ${(d.updated || '—').replace('T', ' ').replace('Z', ' UTC')}`;
-
-    // 一句话速览
-    const amtChg = isNum(last['收盘_资金增减']) ? last['收盘_资金增减'] : (isNum(last['收盘_总额']) && isNum(prev['收盘_总额']) ? last['收盘_总额'] - prev['收盘_总额'] : null);
-    const idxNames = [['上证', '收盘_上证涨跌幅'], ['深证', '收盘_深证涨跌幅'], ['创业板', '收盘_创业涨跌幅'], ['科创50', '收盘_科创涨跌幅']];
-    const idxTxt = idxNames.map(([n, k]) => `${n} <b class="${cls(last[k])}">${fmt(last[k], 2)}%</b>`).join(' · ');
-    $('hero').innerHTML = `
-      <div class="line"><b>收盘</b>：成交总额 <b>${fmt(last['收盘_总额'], 1)}</b> 亿（${isNum(amtChg) ? fmtSigned(amtChg, 1) + ' 亿' : '—'}）· 涨跌比 <b class="${Number(last['收盘_全场涨跌比']) >= 1 ? 'up' : 'down'}">${fmt(last['收盘_全场涨跌比'], 2)}</b>（涨 ${fmt(last['收盘_上涨'], 0)} / 跌 ${fmt(last['收盘_下跌'], 0)}）· 涨停 <b class="up">${fmt(last['收盘_涨停'], 0)}</b> / 跌停 <b class="down">${fmt(last['收盘_跌停'], 0)}</b> · 强力 ${fmt(last['收盘_强力'], 0)} · 极弱 ${fmt(last['收盘_极弱'], 0)}</div>
-      <div class="line"><b>指数</b>：${idxTxt}</div>
-      <div class="line mut"><b>情绪</b>：核心赚钱 <b class="${cls(last['收盘_核心赚钱'])}">${fmt(last['收盘_核心赚钱'], 2)}</b> · 核心承接 <b class="${cls(last['收盘_核心承接'])}">${fmt(last['收盘_核心承接'], 2)}</b> · 妖股赚钱 <b class="${cls(last['收盘_妖股赚钱'])}">${fmt(last['收盘_妖股赚钱'], 2)}</b> · 妖股承接 <b class="${cls(last['收盘_妖股承接'])}">${fmt(last['收盘_妖股承接'], 2)}</b> · 前15占比 <b>${fmt(last['收盘_前15占比'], 2)}%</b></div>`;
-
-    // KPI
-    $('kpis').innerHTML = [
-      tile('收盘总额（亿）', fmt(last['收盘_总额'], 1), isNum(amtChg) ? `较前日 ${fmtSigned(amtChg, 1)}` : '', cls(amtChg)),
-      tile('涨停 / 跌停', `${fmt(last['收盘_涨停'], 0)} / ${fmt(last['收盘_跌停'], 0)}`, `较前日 ${fmtSigned(last['收盘_涨停_diff'], 0)} / ${fmtSigned(last['收盘_跌停_diff'], 0)}`, ''),
-      tile('涨跌比（全场）', fmt(last['收盘_全场涨跌比'], 2), `涨 ${fmt(last['收盘_上涨'], 0)} · 跌 ${fmt(last['收盘_下跌'], 0)}`, Number(last['收盘_全场涨跌比']) >= 1 ? 'up' : 'down'),
-      tile('前15成交占比', fmt(last['收盘_前15占比'], 2) + '<small>%</small>', `较前日 ${fmtSigned(last['收盘_前15占比'], 2)}%`, ''),
-      tile('核心赚钱 / 妖股赚钱', `${fmt(last['收盘_核心赚钱'], 2)} / ${fmt(last['收盘_妖股赚钱'], 2)}`, `承接 ${fmt(last['收盘_核心承接'], 2)} / ${fmt(last['收盘_妖股承接'], 2)}`, ''),
-      tile('竞价总额（亿）', fmt(last['竞价_总额'], 1), `较前日 ${fmtSigned(last['竞价_资金增减'], 1)} 亿（${pct(last['竞价_增减幅'])}）`, cls(last['竞价_资金增减'])),
-    ].join('');
-
-    // 指数表
-    $('idxTbl').innerHTML = `
-      <thead><tr><th>指数</th><th>竞价 %</th><th>收盘 %</th><th>日内变动</th></tr></thead>
-      <tbody>${idxNames.map(([n, k]) => {
-        const a = last[k.replace('收盘_', '竞价_')], c = last[k];
-        const dlt = (isNum(a) && isNum(c)) ? c - a : null;
-        return `<tr><td>${n}</td><td class="${cls(a)}">${fmt(a, 2)}</td><td class="${cls(c)}">${fmt(c, 2)}</td><td class="${cls(dlt)}">${fmtSigned(dlt, 2)}</td></tr>`;
-      }).join('')}</tbody>`;
-
-    // 竞价 vs 收盘
-    const cmpRows = [
-      ['成交额（亿）', '竞价_总额', '收盘_总额', 1],
-      ['涨跌比', '竞价_全场涨跌比', '收盘_全场涨跌比', 2],
-      ['涨停家数', '竞价_涨停', '收盘_涨停', 0],
-      ['跌停家数', '竞价_跌停', '收盘_跌停', 0],
-      ['前15占比 %', '竞价_前15占比', '收盘_前15占比', 2],
-      ['上证 %', '竞价_上证涨跌幅', '收盘_上证涨跌幅', 2],
-    ];
-    $('cmpTbl').innerHTML = `
-      <thead><tr><th>指标</th><th>竞价</th><th>收盘</th><th>竞价→收盘</th></tr></thead>
-      <tbody>${cmpRows.map(([n, ka, kc, d]) => {
-        const a = last[ka], c = last[kc];
-        const dlt = (isNum(a) && isNum(c)) ? c - a : null;
-        return `<tr><td>${n}</td><td class="${cls(a)}">${fmt(a, d)}</td><td class="${cls(c)}">${fmt(c, d)}</td><td class="${cls(dlt)}">${fmtSigned(dlt, d)}</td></tr>`;
-      }).join('')}</tbody>`;
-
-    // 图表
-    const labels = cur.map(r => r.date);
-    const col = v => v == null ? null : Number(v);
-    drawChart($('c_ratio'), {
-      labels,
-      series: [{ name: '涨跌比', type: 'bar', color: '#2ea043', colorFn: v => v >= 1 ? '#f0524d' : '#2ea043', values: cur.map(r => col(r['收盘_全场涨跌比'])), d: 2 }]
-    });
-    drawChart($('c_amt'), {
-      labels, zero: false,
-      series: [{ name: '总额(亿)', type: 'line', color: '#4a9eff', dots: true, values: cur.map(r => col(r['收盘_总额'])), d: 1 }]
-    });
-    drawChart($('c_limit'), {
-      labels,
-      series: [
-        { name: '涨停', type: 'bar', color: '#f0524d', values: cur.map(r => col(r['收盘_涨停'])), d: 0 },
-        { name: '跌停', type: 'bar', color: '#2ea043', values: cur.map(r => col(r['收盘_跌停'])), d: 0 },
-        { name: '强力', type: 'line', color: '#e3b341', values: cur.map(r => col(r['收盘_强力'])), d: 0 },
-        { name: '极弱', type: 'line', color: '#7d8590', values: cur.map(r => col(r['收盘_极弱'])), d: 0 },
-      ]
-    });
-    drawChart($('c_top15'), {
-      labels,
-      series: [{ name: '前15占比 %', type: 'line', color: '#e3b341', dots: true, values: cur.map(r => col(r['收盘_前15占比'])), d: 2 }]
-    });
-    drawChart($('c_core'), {
-      labels,
-      series: [
-        { name: '核心赚钱', type: 'line', color: '#f0524d', values: cur.map(r => col(r['收盘_核心赚钱'])), d: 2 },
-        { name: '核心承接', type: 'line', color: '#ff9c96', values: cur.map(r => col(r['收盘_核心承接'])), d: 2 },
-        { name: '妖股赚钱', type: 'line', color: '#4a9eff', values: cur.map(r => col(r['收盘_妖股赚钱'])), d: 2 },
-        { name: '妖股承接', type: 'line', color: '#9ecbff', values: cur.map(r => col(r['收盘_妖股承接'])), d: 2 },
-      ]
-    });
-    drawChart($('c_auc'), {
-      labels, zero: false,
-      series: [{ name: '竞价总额(亿)', type: 'line', color: '#4a9eff', dots: true, values: cur.map(r => col(r['竞价_总额'])), d: 1 }]
-    });
-    drawChart($('c_auc_ratio'), {
-      labels,
-      series: [{ name: '竞价涨跌比', type: 'bar', color: '#2ea043', colorFn: v => v >= 1 ? '#f0524d' : '#2ea043', values: cur.map(r => col(r['竞价_全场涨跌比'])), d: 2 }]
-    });
-
-    // 明细表
-    renderTable();
-  }
-
-  const TABLES = {
-    close: {
-      title: '收盘（近 20 日）',
-      cols: [
-        ['收盘_总额', '总额', 1], ['收盘_上海额', '沪额', 1], ['收盘_创业额', '创额', 1], ['收盘_科创额', '科额', 1],
-        ['收盘_涨停', '涨停', 0], ['收盘_跌停', '跌停', 0], ['收盘_强力', '强力', 0], ['收盘_极弱', '极弱', 0],
-        ['收盘_上涨', '上涨', 0], ['收盘_下跌', '下跌', 0],
-        ['收盘_全场涨跌比', '涨跌比', 2], ['收盘_上海涨跌比', '沪涨跌比', 2], ['收盘_创业涨跌比', '创涨跌比', 2], ['收盘_科创涨跌比', '科涨跌比', 2],
-        ['收盘_前15占比', '前15%', 2],
-        ['收盘_上证涨跌幅', '上证%', 2], ['收盘_深证涨跌幅', '深证%', 2], ['收盘_创业涨跌幅', '创业%', 2], ['收盘_科创涨跌幅', '科创%', 2],
-        ['收盘_核心溢价', '核心溢价', 2], ['收盘_核心赚钱', '核心赚钱', 2], ['收盘_核心承接', '核心承接', 2],
-        ['收盘_妖股溢价', '妖股溢价', 2], ['收盘_妖股赚钱', '妖股赚钱', 2], ['收盘_妖股承接', '妖股承接', 2],
-        ['收盘_资金增减', '资金增减', 1], ['收盘_增减幅', '增减幅', 'pct'],
-      ]
-    },
-    auction: {
-      title: '竞价（近 20 日）',
-      cols: [
-        ['竞价_总额', '总额', 1], ['竞价_上海额', '沪额', 1], ['竞价_创业额', '创额', 1], ['竞价_科创额', '科额', 1],
-        ['竞价_涨停', '涨停', 0], ['竞价_跌停', '跌停', 0], ['竞价_强力', '强力', 0], ['竞价_极弱', '极弱', 0],
-        ['竞价_上涨', '上涨', 0], ['竞价_下跌', '下跌', 0],
-        ['竞价_全场涨跌比', '涨跌比', 2], ['竞价_上海涨跌比', '沪涨跌比', 2], ['竞价_创业涨跌比', '创涨跌比', 2], ['竞价_科创涨跌比', '科涨跌比', 2],
-        ['竞价_前15占比', '前15%', 2],
-        ['竞价_上证涨跌幅', '上证%', 2], ['竞价_深证涨跌幅', '深证%', 2], ['竞价_创业涨跌幅', '创业%', 2], ['竞价_科创涨跌幅', '科创%', 2],
-        ['竞价_核心溢价', '核心溢价', 2], ['竞价_妖股溢价', '妖股溢价', 2],
-        ['竞价_资金增减', '资金增减', 1], ['竞价_增减幅', '增减幅', 'pct'],
-      ]
-    },
-    diff: {
-      title: '环比变动（较前日，近 20 日）',
-      cols: [
-        ['收盘_资金增减', '收盘额增减', 1], ['收盘_增减幅', '收盘增减幅', 'pct'],
-        ['收盘_上海额_diff', '沪额差', 1], ['收盘_创业额_diff', '创额差', 1], ['收盘_科创额_diff', '科额差', 1],
-        ['收盘_涨停_diff', '涨停差', 0], ['收盘_跌停_diff', '跌停差', 0], ['收盘_强力_diff', '强力差', 0], ['收盘_极弱_diff', '极弱差', 0],
-        ['竞价_资金增减', '竞价额增减', 1], ['竞价_增减幅', '竞价增减幅', 'pct'],
-        ['竞价_上海额_diff', '竞沪差', 1], ['竞价_创业额_diff', '竞创差', 1], ['竞价_科创额_diff', '竞科差', 1],
-        ['竞价_涨停_diff', '竞涨停差', 0], ['竞价_跌停_diff', '竞跌停差', 0], ['竞价_强力_diff', '竞强力差', 0], ['竞价_极弱_diff', '竞极弱差', 0],
-      ]
-    }
+/* ===== 全字段明细 ===== */
+function buildGroups() {
+  const cols = ORIG_COLS.filter(c => c !== '日期');
+  return {
+    all: { cols: ['日期', ...cols] },
+    auction: { cols: ['日期', ...cols.filter(c => c.startsWith('竞价_'))] },
+    close: { cols: ['日期', ...cols.filter(c => c.startsWith('收盘_'))] },
+    heart: { cols: ['日期', ...cols.filter(c => c.includes('溢价') || c.includes('赚钱') || c.includes('承接'))] },
+    cross: { cols: ['日期', ...cols.filter(c => c.endsWith('_diff') || c.includes('资金增减') || c.includes('增减幅'))] },
+    meta: { cols: ['日期', ...cols.filter(c => ['跨日基准', 'V3原来源', '数据版本', '质量标记'].includes(c))] }
   };
-
-  function renderTable(){
-    const s = state.data.series || [];
-    const tab = TABLES[state.tab];
-    $('tblHint').textContent = tab.title;
-    const rows = s.slice(-20).reverse();
-    let h = '<thead><tr><th>日期</th>' + tab.cols.map(c => `<th>${c[1]}</th>`).join('') + '</tr></thead><tbody>';
-    rows.forEach(r => {
-      h += `<tr><td>${r.date}</td>` + tab.cols.map(([k, _, d]) => {
-        const v = r[k];
-        let txt, c = '';
-        if (d === 'pct') { txt = pct(v); c = cls(v); }
-        else if (k.includes('涨跌幅') || k.includes('diff') || k.includes('增减') || k.includes('赚钱') || k.includes('承接') || k.includes('溢价')) { txt = fmt(v, d); c = cls(v); }
-        else txt = fmt(v, d);
-        return `<td class="${c}">${txt}</td>`;
-      }).join('') + '</tr>';
-    });
-    $('tbl').innerHTML = h + '</tbody>';
-  }
-
-  // ---------- 事件 ----------
-  $('rangeSeg').addEventListener('click', e => {
-    const b = e.target.closest('button[data-n]'); if (!b) return;
-    state.range = Number(b.dataset.n);
-    [...$('rangeSeg').children].forEach(x => x.classList.toggle('on', x === b));
-    if (state.data) render();
+}
+let GROUPS = {};
+function cellClass(c, v) {
+  if (isNil(v) || typeof v === 'string') return '';
+  if (c.includes('涨跌幅') || c.endsWith('_增减幅') || c.endsWith('_diff') || c.includes('资金增减') || c.includes('溢价') || c.includes('赚钱') || c.includes('承接')) return 'n ' + signCls(v);
+  if (c.includes('涨跌比')) return 'n ' + (Number(v) >= 1 ? 'up' : 'dn');
+  return 'n';
+}
+function fmtCell(c, v) {
+  if (isNil(v)) return '--';
+  if (typeof v === 'string') return esc(v);
+  const n = Number(v);
+  if (c.endsWith('_增减幅')) return signedRatioPct(n, 2);
+  if (c.includes('涨跌幅')) return signedPct(n, 2);
+  if (c.endsWith('_diff')) return c.includes('额_diff') ? signedNum(n, 2) : signedNum(n, 0);
+  if (c.includes('资金增减')) return signedNum(n, 2);
+  if (c.includes('涨跌比')) return n.toFixed(2);
+  if (c.includes('前15占比')) return n.toFixed(2) + '%';
+  if (c.includes('溢价') || c.includes('赚钱') || c.includes('承接')) return signedNum(n, 2);
+  if (/涨停|跌停|强力|极弱|上涨|下跌/.test(c)) return String(Math.round(n));
+  return n.toFixed(2);
+}
+function renderDetail() {
+  const set = GROUPS[state.group] || GROUPS.all;
+  const cols = set.cols;
+  $$('#detailGroups button').forEach(b => b.classList.toggle('on', b.dataset.group === state.group));
+  const q = state.q.trim().toLowerCase();
+  const rows = ROWS.slice().reverse().filter(r => !q || String(r['日期']).toLowerCase().includes(q));
+  let h = '<thead><tr>' + cols.map(c => `<th>${esc(c)}</th>`).join('') + '</tr></thead><tbody>';
+  if (!rows.length) h += `<tr><td colspan="${cols.length}" style="text-align:center;color:var(--sub);padding:18px">没有匹配日期</td></tr>`;
+  else rows.forEach(r => {
+    const sel = r['日期'] === ROWS[state.cur]['日期'] ? ' class="sel"' : '';
+    h += `<tr data-date="${esc(r['日期'])}"${sel}>` + cols.map(c => c === '日期'
+      ? `<td class="date-cell">${esc(r[c])}</td>`
+      : `<td class="${cellClass(c, r[c])}">${fmtCell(c, r[c])}</td>`).join('') + '</tr>';
   });
-  $('tabs').addEventListener('click', e => {
-    const b = e.target.closest('button[data-tab]'); if (!b) return;
-    state.tab = b.dataset.tab;
-    [...$('tabs').children].forEach(x => x.classList.toggle('on', x === b));
-    if (state.data) renderTable();
+  h += '</tbody>';
+  $('#detailTbl').innerHTML = h;
+  const metricCount = cols[0] === '日期' ? cols.length - 1 : cols.length;
+  $('#detailCount').textContent = `显示 ${rows.length} / ${ROWS.length} 日 · ${metricCount} 个字段`;
+}
+function scrollDetailToSelected() {
+  const wrap = $('#detailWrap'); if (!wrap) return;
+  const tr = wrap.querySelector('tbody tr.sel'); if (!tr) { wrap.scrollTop = 0; return; }
+  const top = tr.getBoundingClientRect().top - wrap.getBoundingClientRect().top + wrap.scrollTop;
+  wrap.scrollTop = Math.max(0, top - 80);
+}
+
+/* ===== 口径说明 ===== */
+function renderNote() {
+  $('#noteBox').innerHTML = `
+    <h4>数据来源</h4>
+    <p>本页数据来自仓库 <code>docs/data.json</code>（GitHub 仓 <code>gaohgmail/stock_monitor</code>，由 <code>compute_sentiment</code> 流水线从 <code>dashboard/sentiment.json</code> 同步）：共 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，不联网计算、不写数据。</p>
+    <h4>总表 69 列结构</h4>
+    <ul>
+      <li><b>日期</b>：1 列</li>
+      <li><b>竞价盘面</b>：19 列（总额 / 上海额 / 创业额 / 科创额；涨停 / 跌停 / 强力 / 极弱；上涨 / 下跌；全场 / 上海 / 创业 / 科创涨跌比；前15占比；上证 / 深证 / 创业 / 科创涨跌幅）</li>
+      <li><b>收盘盘面</b>：19 列，字段同构</li>
+      <li><b>养家心法</b>：8 列（竞价核心溢价、竞价妖股溢价；收盘核心溢价 / 核心赚钱 / 核心承接、妖股溢价 / 妖股赚钱 / 妖股承接）</li>
+      <li><b>跨日派生</b>：18 列（竞价 / 收盘各自的资金增减、增减幅，以及上海 / 创业 / 科创额、涨停 / 跌停 / 强力 / 极弱 diff）</li>
+      <li><b>说明</b>：4 列（跨日基准、V3原来源、数据版本、质量标记）</li>
+    </ul>
+    <h4>单位与显示规则</h4>
+    <ul>
+      <li>成交额单位：亿元；涨跌比 = 上涨家数 / 下跌家数；前15占比 = 成交额 Top15 占全场比例（%）。</li>
+      <li><code>*涨跌幅</code> 原表已是百分数（如 -0.29 显示为 -0.29%）；<code>*增减幅</code> 原表为小数，页面按 ×100% 显示；<code>*_diff</code> 保留原单位（额类为亿元，家数为家）。</li>
+      <li>心法列（溢价 / 赚钱 / 承接）原表为百分点，保留符号；空值显示 <code>--</code>，表示缺失或未采集，<b>不是 0</b>。</li>
+      <li>红涨绿跌：涨跌幅、溢价、diff 等按正负着色；涨跌比 ≥1 标红、&lt;1 标绿；卡片环比颜色仅表示数值较前日增加（红）或减少（绿），不代表好坏。</li>
+      <li>“窗口分位”= 当前值在最近 ${WIN} 个交易日（含所选交易日）窗口内的百分位（越大越靠区间上沿）；“全样本”= 本页 ${ROWS.length} 日。</li>
+    </ul>
+    <h4>日期导航</h4>
+    <ul>
+      <li>顶部下拉按月分组选择交易日；<b>◀ / ▶</b> 逐日切换；“最新”回到最新交易日；键盘 <code>←</code> <code>→</code> 同样可用。</li>
+      <li>切换日期会联动所有标签页（卡片、盘面结构、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
+      <li>趋势图固定为所选交易日往前 ${WIN} 个交易日窗口。</li>
+    </ul>
+    <h4>使用提示</h4>
+    <ul>
+      <li>“明细”默认展示全部列，可按竞价 / 收盘 / 心法 / 跨日 / 说明分组，输入日期关键字筛选；手机上表头横向滑动，首列日期固定。</li>
+      <li>本页不含“情绪分”（情绪分引自 CNB 主看板的配套分表）；卡片分位为本页实时按原始列算出的窗口分位。</li>
+    </ul>`;
+}
+
+/* ===== 页面控制 ===== */
+function updateBanner() {
+  let t = '收盘总览';
+  if (state.page === 'p2') t = '竞价总览';
+  else if (state.page === 'p3') t = '情绪分位 · ' + (state.pctMode === 'auction' ? '竞价' : '收盘');
+  else if (state.page === 'p4') t = '全字段明细 · 69 列总表';
+  else if (state.page === 'p5') t = '口径说明';
+  $('#banTitle').textContent = t;
+}
+function render() {
+  const row = ROWS[state.cur], dt = row['日期'];
+  $('#dateSel').value = dt;
+  $('#banDate').textContent = dt;
+  $('#banRange').textContent = ROWS[0]['日期'] + ' ~ ' + ROWS[ROWS.length - 1]['日期'] + '（' + ROWS.length + '日）';
+  updateBanner();
+  $('#sec1Date').textContent = dt; $('#sec2Date').textContent = dt;
+  $('#sec1Trend').textContent = dt; $('#sec2Trend').textContent = dt;
+  renderCards('close', '1'); renderStructure('close', '1'); renderCharts('close', '1');
+  renderCards('auction', '2'); renderStructure('auction', '2'); renderCharts('auction', '2');
+  renderPct(); renderDetail();
+  $('#prevBtn').disabled = state.cur <= 0;
+  $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
+  $('#foot').innerHTML = `A股情绪总表 · GitHub Pages 静态只读 · 数据源 docs/data.json（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 数据生成 ${esc(DATA.updated || '--')}`;
+}
+function syncDateOptions() {
+  const sel = $('#dateSel'), groups = [], map = {};
+  ROWS.slice().reverse().forEach(r => {
+    const m = r['日期'].slice(0, 7);
+    if (!map[m]) { map[m] = []; groups.push(m); }
+    map[m].push(r['日期']);
   });
-  $('reload').addEventListener('click', () => load(true));
+  sel.innerHTML = groups.map(m => `<optgroup label="${m}">` + map[m].map(d => `<option value="${d}">${d}</option>`).join('') + '</optgroup>').join('');
+  sel.value = ROWS[state.cur]['日期'];
+}
+function stepDate(delta) {
+  const n = Math.max(0, Math.min(ROWS.length - 1, state.cur + delta));
+  if (n === state.cur) return;
+  state.cur = n; render();
+  if (state.page === 'p4') requestAnimationFrame(scrollDetailToSelected);
+}
+function setDate(dt) {
+  const i = ROWS.findIndex(r => r['日期'] === dt);
+  if (i < 0 || i === state.cur) return;
+  state.cur = i; render();
+  if (state.page === 'p4') requestAnimationFrame(scrollDetailToSelected);
+}
+function showPage(page) {
+  state.page = page;
+  $$('#tabs .tab').forEach(x => x.classList.toggle('on', x.dataset.page === page));
+  $$('.page').forEach(p => p.classList.toggle('on', p.id === page));
+  updateBanner();
+}
 
-  let rt = null;
-  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { hideTip(); if (state.data) render(); }, 220); });
-  window.addEventListener('scroll', hideTip, { passive: true });
+function bind() {
+  $('#tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) showPage(t.dataset.page); });
+  $('#dateSel').addEventListener('change', e => setDate(e.target.value));
+  $('#prevBtn').addEventListener('click', () => stepDate(-1));
+  $('#nextBtn').addEventListener('click', () => stepDate(1));
+  $('#latestBtn').addEventListener('click', () => { if (state.cur !== ROWS.length - 1) { state.cur = ROWS.length - 1; render(); } });
+  $('#pctMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.pctMode = b.dataset.mode; renderPct(); updateBanner(); });
+  $('#detailGroups').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.group = b.dataset.group; renderDetail(); });
+  $('#detailSearch').addEventListener('input', e => { state.q = e.target.value; renderDetail(); });
+  $('#detailTbl').addEventListener('click', e => { const tr = e.target.closest('tr[data-date]'); if (tr) setDate(tr.dataset.date); });
+  document.addEventListener('keydown', e => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+    if (e.key === 'ArrowLeft') { stepDate(-1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { stepDate(1); e.preventDefault(); }
+  });
+}
 
-  function load(bust){
-    $('meta').textContent = '加载中…';
-    fetch('./data.json' + (bust ? '?ts=' + Date.now() : ''))
-      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(d => { state.data = d; render(); })
-      .catch(e => { $('meta').textContent = '数据加载失败：' + e; });
-  }
-  load(false);
+fetch('./data.json' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now())))
+  .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  .then(d => {
+    DATA = d;
+    ROWS = (d.series || []).map(r => Object.assign({ '日期': r.date }, r));   // data.json 的日期键叫 date，统一成 日期
+    ORIG_COLS = ['日期', ...Object.keys(ROWS[ROWS.length - 1] || {}).filter(k => k !== 'date' && k !== '日期')];
+    GROUPS = buildGroups();
+    state.cur = ROWS.length - 1;
+    syncDateOptions(); bind(); render(); renderNote();
+    $('#banUpd').textContent = (d.updated || '--').replace('T', ' ').replace('Z', ' UTC');
+    document.title = `A股情绪总表 · ${ROWS[state.cur]['日期']}`;
+  })
+  .catch(e => { document.body.insertAdjacentHTML('beforeend', '<div style="padding:20px;color:#b91c1c">数据加载失败：' + esc(e) + '</div>'); });
 })();
 </script>
 </body>
