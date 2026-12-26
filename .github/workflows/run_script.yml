@@ -1,11 +1,15 @@
 name: Stock Monitor Task
 
 on:
-  schedule:
-    # 竞价时间：北京时间 09:18 (提前启动等待) -> UTC 01:18
-    - cron: '18 1 * * 1-5'
-    # 收盘时间：北京时间 15:05 -> UTC 07:05
-    - cron: '05 7 * * 1-5'
+  # 2026-12-26 停用 GitHub 自带 schedule（用户要求停掉自启动）：
+  #   GitHub 调度延迟严重 —— 09:18 竞价被拖到 22:3x（落在保存时段外白跑），15:05 收盘拖到 15:2x~15:44，
+  #   现只由外部 cron-job.org 远程触发（repository_dispatch：09:25 竞价 / 21:02 收盘 强制保存）+ 手动 workflow_dispatch。
+  #   （原 cron 注释保留备查）
+  # schedule:
+  #   # 竞价时间：北京时间 09:18 (提前启动等待) -> UTC 01:18
+  #   - cron: '18 1 * * 1-5'
+  #   # 收盘时间：北京时间 15:05 -> UTC 07:05
+  #   - cron: '05 7 * * 1-5'
   workflow_dispatch: # 支持手动触发
   repository_dispatch: # <--- 核心修改：允许外部 API 触发
     types: [stock_monitor_trigger] # 自定义触发事件名称
