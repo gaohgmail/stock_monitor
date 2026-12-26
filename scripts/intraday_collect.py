@@ -1,22 +1,33 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""盘中每分钟行情采集（独立流水线，零依赖：只用 Python 标准库）
+"""盘中行情采集（独立流水线；2026-12-26 改版：远程触发，无定时启动时间）
 
-用途
-  交易日 09:15–11:30、13:00–15:00 每 60 秒抓一次 A 股全市场快照（腾讯 qt.gtimg.cn 批量接口，字段位置已核对），
-  存到独立的 HuggingFace 数据仓 GAOH17/stock-monitor-intraday：
+触发方式：只靠远程触发（workflow_dispatch / repository_dispatch），workflow 里不设 schedule。
+建议北京时间 09:10 左右触发（避开 09:18 的原竞价任务；两者数据仓/concurrency 组都不同，可同时跑）。
+
+当天时间表（一次触发，从触发时刻起按下面时刻表跑到 15:00 收盘；已过的阶段自动跳过）
+  09:14:00            抓第一帧（标签 "09:14"）
+  09:15–09:24 每分钟   每分钟 :00.35 抓一帧（标签 "09:15" … "09:24"）
+  09:24:25–09:25:00   腾讯 / 新浪 轮流连续抓（秒级标签 "09:24:25" "09:24:28" …），09:25:00 停
+                      （全市场一帧 2~4 秒，35 秒内大约能抓 8~15 帧；做不到严格 1 秒 1 帧全市场）
+  09:30–11:30 每分钟   每分钟 :00.35 抓一帧（腾讯）
+  11:30–13:00         午休不抓
+  13:00–15:00 每分钟   每分钟 :00.35 抓一帧（腾讯）
+  15:00 收尾           上传最后一块后退出
+（12:45 之后触发则跳过上午，只跑 13:00–15:00）
+
+数据落独立 HuggingFace 数据仓 GAOH17/stock-monitor-intraday：
       intraday/YYYY-MM-DD/HHMM.csv.gz     # 每 10 分钟一个块（HHMM 为块起始，如 0910、0920 …），整块覆盖上传
-  每 5 分钟把当前块整份上传一次（HF REST commit API，NDJSON + base64，单文件，不 clone 不 git push），
-  所以和主数据仓 GAOH17/stock-monitor-data、和其它 workflow 都没有任何读写交集。
-  启动时先从 HF 读回当前块已有分钟 → 重跑会跳过已抓分钟（断点续跑）。
-  单块 10 分钟 ≈ 1.6~1.8 MB（gz），远低于 10 MB 的普通文件上限，不会走 LFS。
+  每 5 分钟把当前块整份上传一次；启动时先读回当前块已有标签 → 重跑跳过已有（断点续跑）。
+  不 clone 主数据仓、不 git push、不触发其它 workflow。
 
-列（15 列）
-  分钟, 代码, 现价, 昨收, 涨跌幅, 成交量手, 成交额万, 买一价, 买一量, 卖一价, 卖一量, 量比, 涨停价, 跌停价, 行情时间
+列（11 列）
+  分钟, 代码, 现价, 涨跌幅, 成交额万, 买一价, 买一量, 卖一价, 卖一量, 量比, 行情时间
+  （2026-12-26 按用户要求去掉：昨收、成交量、涨停价、跌停价；新浪帧的 量比 留空）
 
 模式（--mode）
-  auto   默认：按当前北京时间决定 等 09:15 / 跑上午段 / 等 13:00 / 跑下午段 / 不在窗口直接退出
-  probe  09:14:50–09:16:10 每 10 秒打印一次有值股票数（验证 9:15 开盘集合竞价腾讯有没有数据），不写文件不传 HF
+  auto   默认：按上面时间表跑
+  probe  09:14:50–09:16:10 每 10 秒打印一次有值股票数（验证 9:15 集合竞价数据），不写文件不传 HF
   once   立刻抓一帧打印统计（加 --upload 会传一份到 intraday_test/），本地自测用
 
 环境变量
@@ -48,12 +59,15 @@ HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()
 HF_BASE = "https://huggingface.co"
 PATH_PREFIX = os.environ.get("INTRADAY_PATH_PREFIX", "intraday").strip("/")
 
-BATCH = 400          # 腾讯批量接口每串代码数（实测 400 只 0.6 秒/批，全市场 5613 只约 8~9 秒）
+TENCENT_BATCH = 400      # 腾讯批量接口每串代码数
+TENCENT_THREADS = 8
+SINA_BATCH = 500         # 新浪批量接口每串代码数（实测 500 只 0.6 秒/批）
+SINA_THREADS = 6
 UPLOAD_EVERY_SEC = 300
 BJ = dt.timezone(dt.timedelta(hours=8))
 
-HEADER = ["分钟", "代码", "现价", "昨收", "涨跌幅", "成交量手", "成交额万",
-          "买一价", "买一量", "卖一价", "卖一量", "量比", "涨停价", "跌停价", "行情时间"]
+HEADER = ["分钟", "代码", "现价", "涨跌幅", "成交额万",
+          "买一价", "买一量", "卖一价", "卖一量", "量比", "行情时间"]
 
 _CODES_CACHE = None
 
@@ -75,21 +89,6 @@ def sleep_until(target):
         time.sleep(min(left, 2.0))
 
 
-def plan(now):
-    """返回 (act, win_start, win_end)；act ∈ wait/run/exit"""
-    day = now.date()
-    hm = now.hour * 60 + now.minute
-    if 8 * 60 + 50 <= hm < 9 * 60 + 15:
-        return ("wait", at(day, 9, 15), at(day, 11, 30, 59))
-    if 9 * 60 + 15 <= hm <= 11 * 60 + 30:
-        return ("run", now, at(day, 11, 30, 59))
-    if 12 * 60 + 45 <= hm < 13 * 60:
-        return ("wait", at(day, 13, 0), at(day, 15, 0, 59))
-    if 13 * 60 <= hm <= 15 * 60:
-        return ("run", now, at(day, 15, 0, 59))
-    return ("exit", None, None)
-
-
 def is_trading_day(day):
     """读 metadata/交易日历.csv：True/False；读不到或日历没覆盖到今天 → None（保守放行）"""
     try:
@@ -106,9 +105,9 @@ def is_trading_day(day):
     return None
 
 
-# ---------------- 行情抓取（腾讯接口，标准库） ----------------
+# ---------------- 行情抓取（腾讯 / 新浪，标准库） ----------------
 def http_get_text(url, encoding="gbk", timeout=15, headers=None):
-    h = {"User-Agent": "Mozilla/5.0 (intraday-collect)", "Referer": "https://gu.qq.com/"}
+    h = {"User-Agent": "Mozilla/5.0 (intraday-collect)"}
     if headers:
         h.update(headers)
     req = urllib.request.Request(url, headers=h)
@@ -117,7 +116,7 @@ def http_get_text(url, encoding="gbk", timeout=15, headers=None):
 
 
 def code_prefix(c6):
-    """6 位代码 → 腾讯接口带市场前缀的代码"""
+    """6 位代码 → 带市场前缀的代码（腾讯、新浪都用 sz000001 / sh600000 / bj920158 这种写法）"""
     if c6.startswith("92") or c6[:1] in ("4", "8"):
         return "bj" + c6
     if c6[:1] in ("6", "9"):
@@ -140,81 +139,142 @@ def load_codes():
     return out
 
 
-def fetch_batch(prefix_codes):
+def fetch_tencent_batch(prefix_codes):
     url = "https://qt.gtimg.cn/q=" + ",".join(prefix_codes)
     last = None
     for attempt in range(3):
         try:
-            return http_get_text(url, timeout=15)
+            return http_get_text(url, timeout=15, headers={"Referer": "https://gu.qq.com/"})
         except Exception as e:  # noqa
             last = e
             time.sleep(0.4 + attempt * 0.6)
-    print(f"  [warn] 批量抓取失败 {len(prefix_codes)} 只: {last}")
+    print(f"  [warn] 腾讯批量抓取失败 {len(prefix_codes)} 只: {last}")
     return None
 
 
-def parse_quote_lines(text):
+def parse_tencent_lines(text):
+    """腾讯 qt.gtimg.cn 返回 → [代码, 现价, 涨跌幅, 成交额万, 买一价, 买一量, 卖一价, 卖一量, 量比, 行情时间]"""
     rows = []
     for seg in text.split(";"):
         if '="' not in seg:
             continue
-        body = seg.split('"', 1)[1]
-        p = body.split("~")
+        p = seg.split('"', 1)[1].split("~")
         if len(p) < 50 or not p[1]:
             continue
         t = p[30] if len(p) > 30 else ""
         tick = f"{t[8:10]}:{t[10:12]}:{t[12:14]}" if len(t) >= 14 else t
-        rows.append([p[2], p[3], p[4], p[32], p[6], p[37], p[9], p[10], p[19], p[20],
-                     p[49], p[47], p[48], tick])
+        rows.append([p[2], p[3], p[32], p[37], p[9], p[10], p[19], p[20], p[49], tick])
     return rows
 
 
-def snapshot(minute):
-    """抓一帧全市场快照，返回 (csv_chunk_text, stats_dict)"""
-    codes = load_codes()
-    rows, fail_batches = [], 0
-    t0 = time.time()
-    # 并发 4 路抓 15 批（GitHub runner 到腾讯单请求约 1~2 秒，串行要 20 秒+，并发后 5~8 秒）
-    batches = [codes[i:i + BATCH] for i in range(0, len(codes), BATCH)]
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        results = list(ex.map(fetch_batch, batches))
-    for text in results:
-        if text is None:
-            fail_batches += 1
-            continue
-        rows.extend(parse_quote_lines(text))
-    if not rows:
-        return None, {"rows": 0, "fail_batches": fail_batches}
+def fetch_sina_batch(prefix_codes):
+    url = "https://hq.sinajs.cn/list=" + ",".join(prefix_codes)
+    last = None
+    for attempt in range(3):
+        try:
+            return http_get_text(url, timeout=15, headers={"Referer": "https://finance.sina.com.cn"})
+        except Exception as e:  # noqa
+            last = e
+            time.sleep(0.4 + attempt * 0.6)
+    print(f"  [warn] 新浪批量抓取失败 {len(prefix_codes)} 只: {last}")
+    return None
 
+
+def _strip0(s):
+    s = (s or "").strip()
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s or "0"
+
+
+def parse_sina_lines(text):
+    """新浪 hq.sinajs.cn 返回 → 同一套 10 列（量比留空；买一量/卖一量 新浪单位是股，÷100 换成手）
+    新浪字段：0名称 2昨收 3现价 9成交额(元) 10买一量(股) 11买一价 20卖一量(股) 21卖一价 31时间"""
+    rows = []
+    for seg in text.split(";"):
+        if '="' not in seg:
+            continue
+        head, rest = seg.split('="', 1)
+        sym = head.strip().split("_")[-1]      # 如 sz000001 / bj920158
+        if len(sym) < 8:
+            continue
+        code = sym[-6:]
+        if not code.isdigit():
+            continue
+        p = rest.strip().strip('"').split(",")
+        if len(p) < 32:
+            continue
+        try:
+            now_v = float(p[3] or 0)
+            prev_v = float(p[2] or 0)
+            amt_wan = float(p[9] or 0) / 10000.0
+            b1_lot = float(p[10] or 0) / 100.0
+            a1_lot = float(p[20] or 0) / 100.0
+        except ValueError:
+            continue
+        pct = (now_v / prev_v - 1.0) * 100.0 if prev_v > 0 else 0.0
+        rows.append([code, _strip0(p[3]), f"{pct:.2f}", f"{amt_wan:.2f}",
+                     _strip0(p[11]), _strip0(f"{b1_lot:.2f}"), _strip0(p[21]), _strip0(f"{a1_lot:.2f}"),
+                     "", p[31].strip()])
+    return rows
+
+
+def _finalize(label, rows, fail_batches, t0, source):
+    if not rows:
+        return None, {"rows": 0, "fail_batches": fail_batches, "sec": time.time() - t0}
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerows([[minute] + r for r in rows])
+    w.writerows([[label] + r for r in rows])
     chunk = buf.getvalue()
-
-    moved = vol = 0
+    moved = 0
     amt = 0.0
     ticks = []
     for r in rows:
         try:
-            if r[1] not in ("", "0", "0.00") and r[1] != r[2]:
+            if r[2] not in ("", "0", "0.00"):
                 moved += 1
-            if r[4] not in ("", "0", "0.00"):
-                vol += 1
-            amt += float(r[5] or 0)
+            amt += float(r[3] or 0)
         except (ValueError, IndexError):
             pass
-        if r[13]:
-            ticks.append(r[13])
-    stats = {"rows": len(rows), "moved": moved, "vol": vol, "amt_yi": amt / 1e4,
-             "fail_batches": fail_batches, "tick_min": min(ticks) if ticks else "?",
-             "tick_max": max(ticks) if ticks else "?", "sec": time.time() - t0}
+        if r[9]:
+            ticks.append(r[9])
+    stats = {"rows": len(rows), "moved": moved, "amt_yi": amt / 1e4, "fail_batches": fail_batches,
+             "tick_min": min(ticks) if ticks else "?", "tick_max": max(ticks) if ticks else "?",
+             "sec": time.time() - t0, "source": source}
     return chunk, stats
 
 
-# ---------------- HF 读写（REST + NDJSON，不 clone） ----------------
-def block_of(minute):
-    """'09:15' → '0910'（10 分钟块，按块起始命名）"""
-    return minute[:4] + "0"
+def snapshot(label, source="tencent"):
+    """抓一帧全市场快照（source: tencent / sina），返回 (csv_chunk_text, stats_dict)"""
+    codes = load_codes()
+    t0 = time.time()
+    if source == "sina":
+        batches = [codes[i:i + SINA_BATCH] for i in range(0, len(codes), SINA_BATCH)]
+        with ThreadPoolExecutor(max_workers=SINA_THREADS) as ex:
+            results = list(ex.map(fetch_sina_batch, batches))
+        rows, fails = [], 0
+        for text in results:
+            if text is None:
+                fails += 1
+                continue
+            rows.extend(parse_sina_lines(text))
+        return _finalize(label, rows, fails, t0, "sina")
+    batches = [codes[i:i + TENCENT_BATCH] for i in range(0, len(codes), TENCENT_BATCH)]
+    with ThreadPoolExecutor(max_workers=TENCENT_THREADS) as ex:
+        results = list(ex.map(fetch_tencent_batch, batches))
+    rows, fails = [], 0
+    for text in results:
+        if text is None:
+            fails += 1
+            continue
+        rows.extend(parse_tencent_lines(text))
+    return _finalize(label, rows, fails, t0, "tencent")
+
+
+# ---------------- HF 读写（官方 huggingface_hub；不 clone、不 git push） ----------------
+def block_of(label):
+    """'09:15' 或 '09:24:25' → '0910' / '0920'（10 分钟块，按块起始命名）"""
+    return label[:4] + "0"
 
 
 def block_path(day, block):
@@ -243,9 +303,7 @@ def hf_download(path, timeout=60):
 
 
 def hf_upload(path, blob, summary, retries=3):
-    """上传单个文件到 HF。
-    注意：2026-12 HF 拒绝用 base64 commit 提交二进制文件（gz 报 400 binary files → 要用 Xet/LFS），
-    所以上传走官方 huggingface_hub（pip install huggingface_hub 会自动带 hf-xet）。"""
+    """上传单个文件到 HF（gz 是二进制，HF 现在要求走 Xet/LFS，所以用官方 huggingface_hub）"""
     if not HF_TOKEN:
         print("  [warn] 没有 HF_TOKEN，跳过上传")
         return False
@@ -270,7 +328,7 @@ def hf_upload(path, blob, summary, retries=3):
 
 
 def load_block(day, block):
-    """读回 HF 上该块已有数据 → {minute: csv_chunk_text}（断点续跑用）"""
+    """读回 HF 上该块已有数据 → {label: csv_chunk_text}（断点续跑用；label 可以是 '09:24' 或 '09:24:25'）"""
     blob = hf_download(block_path(day, block))
     chunks = {}
     if not blob:
@@ -296,7 +354,7 @@ def load_block(day, block):
             buf.append(ln)
     if cur is not None:
         chunks[cur] = "\n".join(buf) + "\n"
-    print(f"  [resume] HF 已有 {block_path(day, block)}：{len(chunks)} 个分钟片段", flush=True)
+    print(f"  [resume] HF 已有 {block_path(day, block)}：{len(chunks)} 个时间片段", flush=True)
     return chunks
 
 
@@ -312,66 +370,127 @@ def flush_block(day, block, chunks):
     if not chunks:
         return
     blob = serialize_block(chunks)
-    hf_upload(block_path(day, block), blob, f"intraday {day} {block[:2]}:{block[2:]}块 共{len(chunks)}分钟")
+    hf_upload(block_path(day, block), blob, f"intraday {day} {block[:2]}:{block[2:]}块 共{len(chunks)}帧")
 
 
-# ---------------- 采集主循环 ----------------
-def capture_loop(win_start, win_end):
-    day = win_start.date()
-    blocks = {}            # block -> {minute: chunk}
-    cur_block = None
-    last_upload = 0.0
-    frames = 0
+# ---------------- 采集（Recorder + 时刻表） ----------------
+class Recorder:
+    def __init__(self, day):
+        self.day = day
+        self.blocks = {}        # block -> {label: chunk}
+        self.cur_block = None
+        self.last_upload = 0.0
+        self.frames = 0
 
-    def upload_cur():
-        nonlocal last_upload
-        if cur_block is not None:
-            flush_block(day, cur_block, blocks[cur_block])
-            last_upload = time.time()
+    def _ensure(self, block):
+        if self.cur_block is None:
+            self.cur_block = block
+            self.blocks[block] = load_block(self.day, block)
+        elif block != self.cur_block:
+            self.upload()      # 跨块：先把上一块整份收尾上传
+            self.cur_block = block
+            self.blocks[block] = load_block(self.day, block)
 
-    while True:
+    def has(self, label):
+        b = block_of(label)
+        return b in self.blocks and label in self.blocks[b]
+
+    def record(self, label, source="tencent", allow_upload=True):
+        b = block_of(label)
+        self._ensure(b)
+        if label in self.blocks[b]:
+            return True
+        chunk, st = snapshot(label, source)
+        if not chunk:
+            print(f"[{beijing_now().strftime('%H:%M:%S')}] {label} {source} 抓取失败（无数据）", flush=True)
+            return False
+        self.blocks[b][label] = chunk
+        self.frames += 1
+        print(f"[{beijing_now().strftime('%H:%M:%S')}] {label} {source} 行数={st['rows']} "
+              f"涨跌幅≠0={st['moved']} 成交额={st['amt_yi']:.2f}亿 "
+              f"行情时间={st['tick_min']}~{st['tick_max']} 耗时={st['sec']:.1f}s "
+              f"失败批={st['fail_batches']}", flush=True)
+        if allow_upload and time.time() - self.last_upload >= UPLOAD_EVERY_SEC:
+            self.upload()
+        return True
+
+    def upload(self):
+        if self.cur_block is not None and self.blocks.get(self.cur_block):
+            flush_block(self.day, self.cur_block, self.blocks[self.cur_block])
+            self.last_upload = time.time()
+
+
+def minute_phase(rec, day, h1, m1, h2, m2):
+    """从 h1:m1 到 h2:m2（含）每分钟 :00.35 抓一帧（腾讯）；已过去的分钟自动跳过"""
+    t = at(day, h1, m1, 0)
+    end = at(day, h2, m2, 0)
+    while t <= end:
+        target = t + dt.timedelta(seconds=0.35)
         now = beijing_now()
-        if now > win_end:
-            break
-        if now < win_start:
-            time.sleep(min(2.0, (win_start - now).total_seconds()))
+        if now <= target + dt.timedelta(seconds=55):
+            if now < target:
+                sleep_until(target)
+            rec.record(t.strftime("%H:%M"), "tencent")
+        t += dt.timedelta(minutes=1)
+    rec.upload()
+
+
+def burst_phase(rec, day):
+    """09:24:25–09:25:00：腾讯 / 新浪 轮流连续抓（秒级标签）；09:25:00 停"""
+    start = at(day, 9, 24, 25)
+    end = at(day, 9, 25, 0)
+    now = beijing_now()
+    if now >= end:
+        print("[burst] 已过 09:25:00，跳过秒级段", flush=True)
+        return
+    if now < start:
+        print("[wait] 等到 09:24:25:00 开始 腾讯/新浪 轮流秒级抓…", flush=True)
+        sleep_until(start)
+    turn = 0
+    n = 0
+    while beijing_now() < end:
+        label = beijing_now().strftime("%H:%M:%S")
+        if rec.has(label):
+            time.sleep(0.15)
             continue
+        src = "tencent" if turn % 2 == 0 else "sina"
+        ok = rec.record(label, src, allow_upload=False)
+        turn += 1
+        if ok:
+            n += 1
+    print(f"[burst] 09:24:25–09:25:00 共 {n} 帧（腾讯/新浪轮流，%d 次尝试）" % turn, flush=True)
+    rec.upload()
 
-        minute = now.strftime("%H:%M")
-        block = block_of(minute)
-        if cur_block is None:
-            cur_block = block
-            blocks[block] = load_block(day, block)
-        elif block != cur_block:
-            # 跨块：先把上一块整份收尾上传，再切到新块
-            upload_cur()
-            cur_block = block
-            blocks[block] = load_block(day, block)
 
-        if minute not in blocks[block]:
-            chunk, st = snapshot(minute)
-            if chunk:
-                blocks[block][minute] = chunk
-                frames += 1
-                print(f"[{beijing_now().strftime('%H:%M:%S')}] {minute} 行数={st['rows']} "
-                      f"现价≠昨收={st['moved']} 成交量>0={st['vol']} 成交额={st['amt_yi']:.2f}亿 "
-                      f"行情时间={st['tick_min']}~{st['tick_max']} 耗时={st['sec']:.1f}s "
-                      f"失败批={st['fail_batches']}", flush=True)
-            else:
-                print(f"[{beijing_now().strftime('%H:%M:%S')}] {minute} 抓取失败（无数据），下分钟重试", flush=True)
-
-        if time.time() - last_upload >= UPLOAD_EVERY_SEC:
-            upload_cur()
-
-        nxt = (beijing_now() + dt.timedelta(minutes=1)).replace(second=0, microsecond=0) + dt.timedelta(seconds=0.35)
-        if nxt > win_end:
-            sleep_until(win_end)      # 窗口最后一分钟已抓完，等到窗口结束即退出
-            break
-        sleep_until(nxt)
-
-    upload_cur()   # 收尾：把最后一块上传
-    print(f"[done] 本次共新抓 {frames} 帧；窗口 {win_start.strftime('%H:%M')}–{win_end.strftime('%H:%M')}，"
-          f"上传目录 {PATH_PREFIX}/{day}/", flush=True)
+def run_session(day):
+    rec = Recorder(day)
+    # 1) 09:14:00 第一帧
+    t0914 = at(day, 9, 14, 0)
+    now = beijing_now()
+    if now <= at(day, 9, 14, 30):
+        if now < t0914:
+            print("[wait] 等到 09:14:00 抓第一帧…", flush=True)
+            sleep_until(t0914)
+        rec.record("09:14", "tencent")
+    # 2) 09:15–09:24 每分钟
+    minute_phase(rec, day, 9, 15, 9, 24)
+    # 3) 09:24:25–09:25:00 腾讯/新浪轮流秒级
+    burst_phase(rec, day)
+    # 4) 09:30–11:30 每分钟
+    if beijing_now() < at(day, 13, 0, 0):
+        print("[phase] 09:30–11:30 每分钟…", flush=True)
+    minute_phase(rec, day, 9, 30, 11, 30)
+    rec.upload()
+    # 5) 午休 → 13:00–15:00 每分钟
+    if beijing_now() < at(day, 13, 0, 0):
+        print("[lunch] 午休，等到 13:00:00 继续…", flush=True)
+    minute_phase(rec, day, 13, 0, 15, 0)
+    # 6) 收尾
+    t_end = at(day, 15, 0, 59, 500000)
+    if beijing_now() < t_end:
+        sleep_until(t_end)
+    rec.upload()
+    print(f"[done] 本次共新抓 {rec.frames} 帧；上传目录 {PATH_PREFIX}/{day}/", flush=True)
 
 
 # ---------------- probe / once ----------------
@@ -388,18 +507,17 @@ def probe(seconds=60):
         sleep_until(start)
 
     codes = load_codes()[::20][:280]        # 抽样约 280 只
-    codes = codes + ["sh000001", "sz399001", "sz399006", "sh000688"]
     print(f"[probe] 抽样 {len(codes)} 只，每 10 秒一报（腾讯；另附新浪 2 只对照）", flush=True)
     while beijing_now() <= end:
         t0 = time.time()
-        text = fetch_batch(codes)
+        text = fetch_tencent_batch(codes)
         if text:
-            rows = parse_quote_lines(text)
+            rows = parse_tencent_lines(text)
             nz = sum(1 for r in rows if r[1] not in ("", "0", "0.00"))
-            unch = sum(1 for r in rows if r[1] == r[2] and r[1] not in ("", "0", "0.00"))
-            vol = sum(1 for r in rows if r[4] not in ("", "0", "0.00"))
-            ticks = sorted(set(r[13] for r in rows if r[13]))
-            tx = (f"返回={len(rows)} 有价={nz} 其中≠昨收={nz - unch} 有量={vol} "
+            chg = sum(1 for r in rows if r[2] not in ("", "0", "0.00"))
+            amt = sum(1 for r in rows if r[3] not in ("", "0", "0.00"))
+            ticks = sorted(set(r[9] for r in rows if r[9]))
+            tx = (f"返回={len(rows)} 有价={nz} 涨跌幅≠0={chg} 有成交额={amt} "
                   f"行情时间={ticks[0] if ticks else '?'}~{ticks[-1] if ticks else '?'}")
         else:
             tx = "腾讯抓取失败"
@@ -422,18 +540,24 @@ def probe(seconds=60):
 
 def once(upload=False):
     now = beijing_now()
-    minute = now.strftime("%H:%M")
-    chunk, st = snapshot(minute)
-    print(f"[once] {minute} 行数={st.get('rows')} 现价≠昨收={st.get('moved')} 成交量>0={st.get('vol')} "
-          f"成交额={st.get('amt_yi', 0):.2f}亿 行情时间={st.get('tick_min')}~{st.get('tick_max')} 耗时={st.get('sec', 0):.1f}s")
+    label = now.strftime("%H:%M")
+    chunk, st = snapshot(label, "tencent")
+    print(f"[once] {label} 行数={st.get('rows')} 涨跌幅≠0={st.get('moved')} 成交额={st.get('amt_yi', 0):.2f}亿 "
+          f"行情时间={st.get('tick_min')}~{st.get('tick_max')} 耗时={st.get('sec', 0):.1f}s")
     if chunk:
         ls = chunk.splitlines()
         print("  前 2 行示例: " + ls[0][:130])
         print("                " + ls[1][:130])
+    # 顺便测一帧新浪，确认两路口径一致
+    chunk_s, st_s = snapshot(label, "sina")
+    print(f"[once-sina] 行数={st_s.get('rows')} 涨跌幅≠0={st_s.get('moved')} 成交额={st_s.get('amt_yi', 0):.2f}亿 "
+          f"行情时间={st_s.get('tick_min')}~{st_s.get('tick_max')} 耗时={st_s.get('sec', 0):.1f}s")
+    if chunk_s:
+        print("  sina 前 1 行: " + chunk_s.splitlines()[0][:130])
     if upload and chunk:
         blob = gzip.compress((",".join(HEADER) + "\n" + chunk).encode("utf-8"), compresslevel=6)
         path = f"{PATH_PREFIX}/once_{now.strftime('%Y%m%d_%H%M')}.csv.gz"
-        ok = hf_upload(path, blob, f"once test {minute}")
+        ok = hf_upload(path, blob, f"once test {label}")
         print("  upload ok" if ok else "  upload FAILED")
 
 
@@ -459,14 +583,18 @@ def main():
     if td is False:
         print(f"[exit] {now.date()} 不在交易日历里（非交易日），不采集")
         return
-    act, win_start, win_end = plan(now)
-    if act == "exit":
-        print(f"[exit] 当前 {now.strftime('%H:%M')} 不在采集窗口（早上 08:50–09:15 等开盘、12:45–13:00 等午盘），直接退出")
+    hm = now.hour * 60 + now.minute
+    if 11 * 60 + 31 <= hm < 12 * 60 + 45:
+        print("[exit] 午休时间（11:31–12:44）：上午段请在 09:10 左右触发；下午段请 12:45 之后触发")
         return
-    if act == "wait":
-        print(f"[wait] 等待到 {win_start.strftime('%H:%M:%S')} 开抓", flush=True)
-        sleep_until(win_start)
-    capture_loop(win_start, win_end)
+    if not (8 * 60 + 50 <= hm <= 15 * 60):
+        print(f"[exit] 当前 {now.strftime('%H:%M')} 不在触发时段（08:50–15:00），不采集")
+        return
+    day = now.date()
+    if now < at(day, 9, 14, 0):
+        print("[wait] 等到 09:14:00 抓第一帧…", flush=True)
+        sleep_until(at(day, 9, 14, 0))
+    run_session(day)
 
 
 if __name__ == "__main__":

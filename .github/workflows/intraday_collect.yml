@@ -1,26 +1,25 @@
 name: Intraday Collect (1-min)
 
-# 盘中每分钟行情采集（独立流水线，2026-12-26 新增）
+# 盘中行情采集（独立流水线，2026-12-26 新增；2026-12-26 改版：无定时、只远程触发）
+#   - 不设 schedule（没有启动时间）：只能被 workflow_dispatch（Actions 页 Run workflow / API）或
+#     repository_dispatch（type=intraday_collect）远程触发；建议北京时间 09:10 左右触发
+#     （避开 09:18 的原竞价任务；两条流水线数据仓/concurrency 组都不同，可同时跑）
+#   - 触发后按当天时刻表跑到 15:00 收盘（已过的阶段自动跳过；12:45 之后触发只跑 13:00–15:00）：
+#       09:14:00 抓第一帧 → 09:15–09:24 每分钟 → 09:24:25–09:25:00 腾讯/新浪轮流秒级抓 →
+#       09:30–11:30 每分钟 → 午休 → 13:00–15:00 每分钟 → 15:00 收尾
 #   - 数据落独立的新 HF 数据仓 GAOH17/stock-monitor-intraday（不碰主数据仓 GAOH17/stock-monitor-data）
-#   - 只用脚本 scripts/intraday_collect.py，脚本不 clone / 不 git push / 不触发其它 workflow
-#   - 独立 concurrency 组 intraday-collect，和其它 workflow 互不排队、互不取消
-#   - 不依赖「每分钟触发一次 cron」（schedule 最短 5 分钟且会延迟/丢）：一次触发跑一整段，段内脚本每 60 秒自己抓
-#       · 09:05 cron（=01:05 UTC）启动 → 脚本内部等到 09:15:00 → 抓上午段到 11:30（约 2h26m）
-#       · 12:52 cron（=04:52 UTC）启动 → 脚本内部等到 13:00:00 → 抓下午段到 15:00（约 2h09m）
-#       · 09:12 cron 兜底（09:05 那次被丢/延迟过大时启用；与上午任务同组排队，不会并发，耗时最多 200 分钟）
-#   - 午盘 11:30 结束本段任务、13:00 由下午的 cron 重新启动一段（不跨午休空跑，单段 2 小时出头，离 6 小时硬上限很远）
+#   - 只用脚本 scripts/intraday_collect.py，不 clone / 不 git push / 不触发其它 workflow
+#   - 独立 concurrency 组 intraday-collect；单 job 9:10→15:01 约 5h50m，timeout 355 分钟（< 6h 硬上限）
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'auto=按时间自动 | probe=9:15探测(只打印不存数据) | once=立刻抓一帧打印统计'
+        description: 'auto=按时刻表采集 | probe=9:15探测(只打印不存数据) | once=立刻抓一帧打印统计'
         type: choice
         options: [auto, probe, once]
         default: auto
-  schedule:
-    - cron: '05 1 * * 1-5'    # 北京 09:05 → 等 09:15:00 开抓（上午段）
-    - cron: '52 4 * * 1-5'    # 北京 12:52 → 等 13:00:00 开抓（下午段）
-    - cron: '12 1 * * 1-5'    # 北京 09:12 上午段兜底
+  repository_dispatch:
+    types: [intraday_collect]
 
 permissions:
   contents: read
@@ -32,7 +31,7 @@ concurrency:
 jobs:
   intraday:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 355
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
