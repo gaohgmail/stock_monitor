@@ -21,10 +21,7 @@ from core.service_layer import market_service, DataStatus
 from ui.ui_sentiment_v2 import render_sentiment_dashboard
 from ui.ui_sentiment_analysis_deep import render_sentiment_analysis_deep
 from ui.ui_top15gupiao_v2 import render_top15_dashboard
-from ui.ui_zhangting import (analyze_zhangting_stats, render_zhangting_dashboard,
-                             render_concept_analysis_tables, render_limit_analysis)
-from ui.ui_limit_structure import render_limit_structure
-from ui.ui_subthemes import render_subthemes
+from ui.ui_zhangting import analyze_zhangting_stats, render_zhangting_dashboard, render_concept_analysis_tables
 from ui.ui_concepts import render_concept_dashboard
 from ui.ui_concept_analysis_deep import render_concept_analysis_deep
 
@@ -201,10 +198,20 @@ def main():
 
     # 场景 3: 涨停分析（升级：融合 v3.8 涨跌停页 + 旧版涨停统计/概念分析）
     elif page == "涨停分析":
+        try:
+            from ui.ui_zhangting import render_limit_analysis
+        except Exception as e:
+            st.error(f"涨停分析页加载失败：{type(e).__name__}: {e}")
+            st.stop()
         render_limit_analysis(target_dt)
 
     # 场景 3.5: 涨停结构（新页：概览对比 / 连板梯队 / 时间结构 / 封单结构 / 跌停结构）
     elif page == "涨停结构":
+        try:
+            from ui.ui_limit_structure import render_limit_structure
+        except Exception as e:
+            st.error(f"涨停结构页加载失败：{type(e).__name__}: {e}")
+            st.stop()
         render_limit_structure(target_dt)
 
     # 场景 4: 题材共振
@@ -217,6 +224,11 @@ def main():
 
     # 场景 7: 题材结构（新页：v3.8 全市场题材结构与主线判定）
     elif page == "题材结构":
+        try:
+            from ui.ui_subthemes import render_subthemes
+        except Exception as e:
+            st.error(f"题材结构页加载失败：{type(e).__name__}: {e}")
+            st.stop()
         render_subthemes(target_dt)
 
 if __name__ == "__main__":

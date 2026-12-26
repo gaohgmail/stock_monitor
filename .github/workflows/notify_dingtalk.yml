@@ -1,0 +1,31 @@
+name: Notify DingTalk
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: '推送到钉钉的消息内容'
+        required: true
+        type: string
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send message to DingTalk
+        env:
+          MSG: ${{ inputs.message }}
+          DINGTALK_TOKEN: ${{ secrets.DINGTALK_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          token = os.environ.get('DINGTALK_TOKEN', '')
+          msg = os.environ.get('MSG', '')
+          if not token:
+              raise SystemExit('DINGTALK_TOKEN secret missing')
+          url = 'https://oapi.dingtalk.com/robot/send?access_token=' + token
+          body = json.dumps({'msgtype': 'text', 'text': {'content': msg}}, ensure_ascii=False).encode('utf-8')
+          req = urllib.request.Request(url, data=body, headers={'Content-Type': 'application/json'})
+          with urllib.request.urlopen(req, timeout=20) as r:
+              print(r.read().decode('utf-8'))
+          PY
