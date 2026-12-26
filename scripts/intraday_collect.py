@@ -34,6 +34,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -173,8 +174,11 @@ def snapshot(minute):
     codes = load_codes()
     rows, fail_batches = [], 0
     t0 = time.time()
-    for i in range(0, len(codes), BATCH):
-        text = fetch_batch(codes[i:i + BATCH])
+    # 并发 4 路抓 15 批（GitHub runner 到腾讯单请求约 1~2 秒，串行要 20 秒+，并发后 5~8 秒）
+    batches = [codes[i:i + BATCH] for i in range(0, len(codes), BATCH)]
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(fetch_batch, batches))
+    for text in results:
         if text is None:
             fail_batches += 1
             continue
