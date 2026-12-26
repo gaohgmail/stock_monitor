@@ -74,7 +74,7 @@ jobs:
             echo "No data changes to push"
             exit 0
           fi
-          CHANGED=$(git diff --cached --name-only)
+          CHANGED=$(git -c core.quotepath=false diff --cached --name-only)
           echo "$CHANGED" | head -20
           # 收盘数据有更新时，触发 compute_sentiment（原来靠 GitHub push paths 触发，数据搬走后改由这里触发）
           if echo "$CHANGED" | grep -q '_收盘行情.csv'; then
