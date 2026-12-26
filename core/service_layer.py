@@ -194,7 +194,13 @@ class DataValidator:
         """检查基础行情文件是否存在"""
         date_str = target_date.strftime('%Y-%m-%d')
         file_path = DATA_DIR / f"{date_str}_{data_type}.csv"
-        return file_path.exists()
+        if file_path.exists():
+            return True
+        try:
+            from tools.hf_sync import ensure as _hf_ensure
+            return _hf_ensure(file_path)
+        except Exception:
+            return False
 
 
 # ============================================================================

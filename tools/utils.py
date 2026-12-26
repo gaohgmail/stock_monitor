@@ -71,6 +71,14 @@ def safe_read_csv(
     if not isinstance(file_path, Path):
         file_path = Path(file_path)
 
+    # 2026-12-26: Streamlit 云上本地无 data/ 时按需从 HF 公开仓拉取
+    if not file_path.exists():
+        try:
+            from tools.hf_sync import ensure as _hf_ensure
+            _hf_ensure(file_path)
+        except Exception:
+            pass
+
     if not file_path.exists():
         return pd.DataFrame()
 

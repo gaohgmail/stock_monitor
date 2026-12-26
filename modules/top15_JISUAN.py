@@ -28,11 +28,19 @@ def get_raw_data_dates():
         list: 排序后的日期字符串列表 (格式: YYYY-MM-DD)
     """
     # 同时检查竞价行情和收盘行情文件，只要有一个存在就认为该日期有效
+    # 2026-12-26: 本地 data/raw 为空时（Streamlit 云）合并 HF 公开仓的远端清单
     dates = set()
-    for file_path in DATA_DIR.glob('*_竞价行情.csv'):
-        dates.add(file_path.stem.split('_')[0])
-    for file_path in DATA_DIR.glob('*_收盘行情.csv'):
-        dates.add(file_path.stem.split('_')[0])
+    local_files = False
+    for pattern in ('*_竞价行情.csv', '*_收盘行情.csv'):
+        for file_path in DATA_DIR.glob(pattern):
+            dates.add(file_path.stem.split('_')[0])
+            local_files = True
+    if not local_files:
+        try:
+            from tools.hf_sync import remote_raw_dates
+            dates.update(remote_raw_dates())
+        except Exception as e:
+            print(f'⚠️ 读取 HF 远端日期失败: {e}')
     return sorted(list(dates))
 
 
@@ -141,6 +149,11 @@ def calculate_top15_for_date(date_str):
     for data_type, type_name in [('竞价行情', '竞价'), ('收盘行情', '收盘')]:
         # 检查原始数据文件是否存在且不为空
         file_path = DATA_DIR / f"{date_str}_{data_type}.csv"
+        try:
+            from tools.hf_sync import ensure as _hf_ensure
+            _hf_ensure(file_path)
+        except Exception:
+            pass
         if not file_path.exists():
             print(f"⚠️ {date_str} {data_type} 数据文件不存在")
             continue

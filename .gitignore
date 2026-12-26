@@ -2,3 +2,9 @@ data/
 __pycache__/
 *.pyc
 analysis_results/market_daily/daily_sentiment_trend_meta.json
+
+# Streamlit 端运行时缓存（本地/HF 按需拉取生成，不入库）
+metadata/business_config.json
+analysis_results/limit_up/
+analysis_results/concept/
+analysis_results/market_daily/daily_top15_stocks.csv

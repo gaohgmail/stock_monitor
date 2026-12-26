@@ -199,6 +199,11 @@ def _get_index_data(date_obj: datetime, prefix: str) -> Dict[str, float]:
     """读取指数数据"""
     date_str = date_obj.strftime('%Y-%m-%d')
     file_path = DATA_DIR / f"{date_str}_{prefix}指数.csv"
+    try:
+        from tools.hf_sync import ensure as _hf_ensure
+        _hf_ensure(file_path)
+    except Exception:
+        pass
     
     res = {
         f'{prefix}_上证涨跌幅': 0.0,
@@ -389,8 +394,10 @@ def get_sentiment_trend_report(date_list: List[datetime]) -> pd.DataFrame:
                 if '收盘_核心赚钱' not in cached_rows.columns: 
                     needed_dates.append(d)
                 else:
-                    # 检查数据是否有效
-                    vals = cached_rows.iloc[0].values
+                    # 检查数据是否有效（2026-12-26：忽略说明列/字符串列，69 列总表里 跨日基准/质量标记 等允许为空）
+                    meta_cols = {'V3原来源', '质量标记', '数据版本', '跨日基准'}
+                    row0 = cached_rows.iloc[0]
+                    vals = [v for c, v in row0.items() if c not in meta_cols]
                     if np.any(pd.isna(vals)):
                         needed_dates.append(d)
             
