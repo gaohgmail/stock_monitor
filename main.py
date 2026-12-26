@@ -221,7 +221,7 @@ for i in range(3):
             break
     except: time.sleep(2)
 
-df_index = pd.DataFrame(quotation.stocks(['sh000001', 'sz399001', 'sz399006'], prefix=True)).T
+df_index = pd.DataFrame(quotation.stocks(['sh000001', 'sz399001', 'sz399006', 'sh000688'], prefix=True)).T  # 2026-12-26: 加科创50，对齐国内仓69列情绪总表里的 科创涨跌幅
 
 # --- 3. 动态获取涨跌停 ---
 now_hour = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).hour

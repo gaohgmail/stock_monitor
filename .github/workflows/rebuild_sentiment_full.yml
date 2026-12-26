@@ -27,8 +27,8 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Compute full sentiment (merge existing history)
-        run: python scripts/compute_sentiment.py --merge-existing
+      - name: Compute full sentiment (69 cols, merge existing history)
+        run: python scripts/compute_sentiment.py --mode all --force
 
       - name: Show summary
         run: |

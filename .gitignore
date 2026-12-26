@@ -1,3 +1,4 @@
 data/
 __pycache__/
 *.pyc
+analysis_results/market_daily/daily_sentiment_trend_meta.json
