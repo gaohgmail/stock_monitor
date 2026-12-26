@@ -97,7 +97,11 @@ jobs:
             exit 0
           fi
           git commit -m "Auto-update code table: $(date +'%Y-%m-%d %H:%M:%S')"
-          git push
+          for i in 1 2 3; do
+            if git push; then break; fi
+            echo "push rejected, retry $i"
+            git pull --rebase --autostash || true
+          done
 
       - name: Trigger Compute Sentiment (only when close data updated)
         if: env.CLOSE_UPDATED == '1'

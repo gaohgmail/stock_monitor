@@ -102,4 +102,8 @@ jobs:
             exit 0
           fi
           git commit -m "Auto-compute sentiment (existing analyzer): $(date -u +'%Y-%m-%d %H:%M UTC')"
-          git push
+          for i in 1 2 3; do
+            if git push; then break; fi
+            echo "push rejected, retry $i"
+            git pull --rebase --autostash || true
+          done

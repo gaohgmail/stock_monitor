@@ -85,7 +85,11 @@ jobs:
             exit 0
           fi
           git commit -m "Auto-update concepts: $(date +'%Y-%m-%d %H:%M:%S')"
-          git push
+          for i in 1 2 3; do
+            if git push; then break; fi
+            echo "push rejected, retry $i"
+            git pull --rebase --autostash || true
+          done
 
           # --- 新增：发送钉钉通知步骤 ---
       - name: DingTalk Notification
