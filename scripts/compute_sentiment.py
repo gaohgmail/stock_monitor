@@ -901,9 +901,29 @@ def main(argv=None):
 
     old_header, old_rows = load_table()
     old_dates = set(str(r.get("日期", "")).strip() for r in old_rows)
+    old_by_date = {}
+    for r in old_rows:
+        d = str(r.get("日期", "")).strip()
+        if d:
+            old_by_date[d] = r
 
     if mode == "missing":
-        target = [d for d in raw_dates if d not in old_dates]
+        target = []
+        for d in raw_dates:
+            if d not in old_dates:
+                target.append(d)
+                continue
+            # 2026-12-27: 半天行补齐——表里已有该日期但某阶段没数值（例如 15:35 定时先写了只含竞价的半行），
+            # 只要该阶段行情文件已在 data/raw，就重新纳入计算。否则 --mode missing 永远跳过该日，
+            # 收盘列补不上，Pages 导出（要求收盘完整）会一直停在更早日期。
+            row = old_by_date.get(d) or {}
+            for phase, path in (
+                ("竞价", os.path.join(AUCTION_DIR, "%s_竞价行情.csv" % d)),
+                ("收盘", os.path.join(CLOSE_DIR, "%s_收盘行情.csv" % d)),
+            ):
+                if os.path.exists(path) and not str(row.get(phase + "_总额") or "").strip():
+                    target.append(d)
+                    break
     elif mode == "date":
         if not target_date:
             log("--mode date 需要 --date YYYY-MM-DD")

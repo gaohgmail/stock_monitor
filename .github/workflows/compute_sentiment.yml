@@ -7,8 +7,12 @@ on:
   push:
     paths:
       - 'metadata/交易日历.csv'   # 收盘数据触发已改为 run_script.yml 里 dispatch（data 搬到 HF 后 GitHub 不再有 data/）
-  schedule:
-    - cron: '35 7 * * 1-5'
+  # 2026-12-27: 停用 GitHub 自带 schedule（原来 cron '35 7 * * 1-5' 北京 15:35）。
+  #   收盘拍摄改由外部 cron-job.org 远程触发（repository_dispatch: stock_monitor_trigger，北京 15:40），
+  #   由 run_script.yml 跑完收盘采集、推送 HF 后 dispatch 本流水线；不再需要 GitHub 自行启动。
+  #   （原 cron 注释保留备查）
+  # schedule:
+  #   - cron: '35 7 * * 1-5'
 
 permissions:
   contents: write
