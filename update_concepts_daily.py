@@ -97,6 +97,7 @@ def format_code(code):
     res = re.findall(r'\d+', s)
     return res[0].zfill(6) if res else ""
 
+# 已停用（2026-12-26）：数据搬到 HF 后空间够用，不再清理 30 天前的概念文件；调用处已注释，代码保留
 def clean_old_files(backup_dir, keep_days=30):
     if not os.path.exists(backup_dir): return
     files = glob.glob(os.path.join(backup_dir, "*.csv"))
@@ -159,7 +160,9 @@ def download_task(date, config_name, config):
             # 保存
             res.to_csv(save_path, index=False, encoding='utf-8-sig')
             print(f"  ✅ [{config_name}] 下载成功: {len(res)} 条")
-            clean_old_files(backup_dir)
+            # 2026-12-26 起停用 30 天清理：数据仓搬到 HuggingFace（GAOH17/stock-monitor-data），空间充足，
+            # 概念文件不再按 30 天删除、全部保留（函数 clean_old_files 保留，需要时取消注释即可恢复）
+            # clean_old_files(backup_dir)
             return True
 
         except Exception as e:
