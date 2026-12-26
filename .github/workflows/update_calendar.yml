@@ -1,0 +1,48 @@
+name: Update Trade Calendar (SSE)
+
+# 交易日历自动更新：抓上交所「休市安排」页，把次年交易日追加进 metadata/交易日历.csv
+# 公开窗口：每年 12 月 15-31 日 + 次年 1 月 1-5 日，每天 20:00 北京时间跑一次
+#   （上交所一般 12 月中下旬发布次年安排；未发布时脚本只报 not_published 不写文件，
+#     已有次年数据则报 uptodate 直接跳过，所以多跑几次是空转无害的）
+# 推送 metadata/交易日历.csv 会顺带触发 compute_sentiment.yml 重算情绪表（paths 已含该文件）
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 12 15-31 12 *'   # 12月15-31日 12:00 UTC = 北京 20:00
+    - cron: '0 12 1-5 1 *'      # 1月1-5日 12:00 UTC = 北京 20:00（迟到发布兜底）
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-calendar
+  cancel-in-progress: false
+
+jobs:
+  update-calendar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Run calendar updater (stdlib only, no pip install)
+        run: python scripts/calendar_updater.py
+
+      - name: Commit if calendar changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- metadata/交易日历.csv; then
+            echo "No change to metadata/交易日历.csv"
+            exit 0
+          fi
+          git add metadata/交易日历.csv
+          git commit -m "Auto-update trade calendar (SSE): $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git push
