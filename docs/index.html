@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1e3a8a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="A股情绪">
 <meta name="application-name" content="A股情绪看板">
 <meta name="description" content="A股收盘/竞价情绪总表 · 69 列 · 支持安装到桌面/主屏幕与离线查看">
@@ -24,8 +24,9 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;overflow-x:hidden}
 @supports (overflow:clip){html,body{overflow-x:clip}}   /* clip 不建立滚动容器，否则 position:sticky 顶栏失效 */
-body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;padding-bottom:calc(40px + env(safe-area-inset-bottom))}
-.topbar{position:sticky;top:0;z-index:100;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;box-shadow:0 2px 8px rgba(30,64,175,.25);padding-top:env(safe-area-inset-top)}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+.topbar{position:sticky;top:0;z-index:100;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;box-shadow:0 2px 8px rgba(30,64,175,.25);padding-top:env(safe-area-inset-top);transition:transform .24s cubic-bezier(.2,.7,.2,1),box-shadow .2s;will-change:transform}
+.topbar.nav-hidden{transform:translateY(-105%);box-shadow:none;pointer-events:none}
 .topbar-in{max-width:1440px;margin:0 auto;padding:9px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .brand{font-size:17px;font-weight:700;letter-spacing:.5px;white-space:nowrap}
 .brand small{display:block;font-size:10px;font-weight:400;opacity:.85;letter-spacing:0}
@@ -142,6 +143,21 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   .panel{padding:11px}
 }
 @media(max-width:380px){.mcard .val{font-size:16px}.tab{padding:8px 9px}}
+
+/* ===== 悬浮可拖动日期切换 ===== */
+#floatNav{position:fixed;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:130;display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:999px;background:rgba(255,255,255,.74);backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4);border:1px solid rgba(255,255,255,.85);box-shadow:0 8px 24px rgba(15,23,42,.22);user-select:none;-webkit-user-select:none}
+#floatNav.dragging{opacity:.92;box-shadow:0 12px 30px rgba(15,23,42,.30)}
+.fgrip{width:16px;height:38px;display:flex;align-items:center;justify-content:center;color:#64748b;cursor:grab;touch-action:none;flex:0 0 auto}
+.fgrip:active{cursor:grabbing}
+.fgrip svg{width:10px;height:26px;display:block;pointer-events:none}
+.fbtn{width:46px;height:46px;border-radius:50%;border:0;padding:0;background:#1e40af;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 10px rgba(30,64,175,.35);flex:0 0 auto;transition:transform .12s,opacity .15s,background .15s}
+.fbtn:hover{background:#2563eb}
+.fbtn:active{transform:scale(.94)}
+.fbtn:disabled{opacity:.32;cursor:default;box-shadow:none}
+.fbtn svg{width:22px;height:22px;display:block;pointer-events:none}
+.fbtn.fs{width:38px;height:38px;background:rgba(30,64,175,.88)}
+.fbtn.fs svg{width:18px;height:18px}
+@media(max-width:380px){#floatNav{right:10px;bottom:calc(14px + env(safe-area-inset-bottom));gap:4px;padding:3px 5px}.fbtn{width:44px;height:44px}.fbtn.fs{width:36px;height:36px}}
 </style>
 </head>
 <body>
@@ -163,6 +179,15 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     <div class="tab" data-page="p3">明细</div>
     <div class="tab" data-page="p4">口径说明</div>
   </div>
+</div>
+
+<div id="floatNav" aria-label="悬浮日期切换（按住左侧握把可拖动）">
+  <span class="fgrip" id="floatGrip" title="按住拖动" aria-hidden="true">
+    <svg viewBox="0 0 10 26" fill="currentColor"><circle cx="2" cy="4" r="1.6"/><circle cx="8" cy="4" r="1.6"/><circle cx="2" cy="13" r="1.6"/><circle cx="8" cy="13" r="1.6"/><circle cx="2" cy="22" r="1.6"/><circle cx="8" cy="22" r="1.6"/></svg>
+  </span>
+  <button class="fbtn" id="fPrevBtn" type="button" title="前一交易日" aria-label="前一交易日"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="fbtn" id="fNextBtn" type="button" title="后一交易日" aria-label="后一交易日"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="fbtn fs" id="fsBtn" type="button" title="沉浸/全屏" aria-label="沉浸或全屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
 
 <div class="banner">
@@ -631,6 +656,9 @@ function render() {
   renderPct(); renderDetail();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
+  const fprev = $('#fPrevBtn'), fnext = $('#fNextBtn');
+  if (fprev) fprev.disabled = state.cur <= 0;
+  if (fnext) fnext.disabled = state.cur >= ROWS.length - 1;
   $('#foot').innerHTML = `A股情绪总表 · GitHub Pages 静态只读 · 可安装到桌面/主屏幕 · 数据源 data.json（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 数据生成 ${esc(DATA.updated || '--')}`;
 }
 function syncDateOptions() {
@@ -686,6 +714,100 @@ function bind() {
     else if (e.key === 'ArrowRight') { stepDate(1); e.preventDefault(); }
   });
 }
+
+/* ===== 顶栏：上滑隐藏，下滑呼出 ===== */
+(function(){
+  const topbar = document.querySelector('.topbar');
+  if (!topbar) return;
+  let lastY = window.scrollY || 0;
+  let ticking = false;
+  const update = () => {
+    const y = Math.max(0, window.scrollY || window.pageYOffset || 0);
+    const dy = y - lastY;
+    if (y <= 18) topbar.classList.remove('nav-hidden');
+    else if (dy > 3 && y > 60) topbar.classList.add('nav-hidden');
+    else if (dy < -3) topbar.classList.remove('nav-hidden');
+    lastY = y;
+    ticking = false;
+  };
+  window.addEventListener('scroll', () => {
+    if (!ticking) { ticking = true; requestAnimationFrame(update); }
+  }, { passive: true });
+})();
+
+/* ===== 悬浮可拖动日期切换 + 沉浸/全屏 ===== */
+(function(){
+  const nav = document.getElementById('floatNav');
+  const grip = document.getElementById('floatGrip');
+  const fprev = document.getElementById('fPrevBtn');
+  const fnext = document.getElementById('fNextBtn');
+  const fsBtn = document.getElementById('fsBtn');
+  if (!nav) return;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const KEY = 'stock_float_nav_pos_v1';
+  function place(left, top, save) {
+    const r = nav.getBoundingClientRect();
+    const maxL = Math.max(4, window.innerWidth - r.width - 4);
+    const maxT = Math.max(4, window.innerHeight - r.height - 4);
+    const l = clamp(left, 4, maxL), t = clamp(top, 4, maxT);
+    nav.style.left = l + 'px'; nav.style.top = t + 'px';
+    nav.style.right = 'auto'; nav.style.bottom = 'auto';
+    if (save) { try { localStorage.setItem(KEY, JSON.stringify({ left: l, top: t })); } catch (_) {} }
+  }
+  try {
+    const pos = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (pos && Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+      requestAnimationFrame(() => place(pos.left, pos.top, false));
+    }
+  } catch (_) {}
+  window.addEventListener('resize', () => {
+    if (nav.style.left) place(parseFloat(nav.style.left), parseFloat(nav.style.top), false);
+  });
+
+  let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+  if (grip) {
+    grip.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const r = nav.getBoundingClientRect();
+      dragging = true; sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+      nav.classList.add('dragging');
+      try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    grip.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      place(ox + (e.clientX - sx), oy + (e.clientY - sy), false);
+    });
+    const end = e => {
+      if (!dragging) return;
+      dragging = false; nav.classList.remove('dragging');
+      try { grip.releasePointerCapture(e.pointerId); } catch (_) {}
+      place(parseFloat(nav.style.left), parseFloat(nav.style.top), true);
+    };
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+  }
+  if (fprev) fprev.addEventListener('click', () => stepDate(-1));
+  if (fnext) fnext.addEventListener('click', () => stepDate(1));
+  if (fsBtn) {
+    const isFull = () => document.fullscreenElement || document.webkitFullscreenElement;
+    const syncFs = () => { fsBtn.classList.toggle('on', !!isFull()); fsBtn.title = isFull() ? '退出沉浸/全屏' : '沉浸/全屏'; };
+    fsBtn.addEventListener('click', async () => {
+      try {
+        if (isFull()) { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+        else {
+          const el = document.documentElement;
+          await (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+        }
+      } catch (_) {
+        const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        alert(standalone ? '当前已经是独立 App 模式；上滑页面可隐藏顶栏，得到沉浸阅读效果。' : '当前浏览器不支持全屏接口，请安装到桌面/主屏幕后使用独立 App 模式。');
+      }
+    });
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+    syncFs();
+  }
+})();
 
 /* ===== PWA：安装到桌面/主屏幕 + 离线缓存 ===== */
 const installBtn = $('#installBtn');
