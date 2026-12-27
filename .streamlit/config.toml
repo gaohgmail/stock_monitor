@@ -11,6 +11,7 @@ gatherUsageStats = false
 
 [server]
 headless = true
+fileWatcherType = "none"
 
 [client]
 toolbarMode = "minimal"
