@@ -106,6 +106,7 @@ def main():
             ("🔥 涨停", [
                 ("🔥 涨停分析", "涨停分析"),
                 ("🧱 涨停结构", "涨停结构"),
+                ("⛰️ 涨停峰谷", "涨停峰谷"),
             ]),
             ("🌪️ 题材", [
                 ("🌪️ 题材共振", "题材共振"),
@@ -213,6 +214,15 @@ def main():
             st.error(f"涨停结构页加载失败：{type(e).__name__}: {e}")
             st.stop()
         render_limit_structure(target_dt)
+
+    # 场景 3.6: 涨停峰谷（新页：涨停原因词频峰谷 / 阶段判定 / 每日最高板 / 峰值复盘）
+    elif page == "涨停峰谷":
+        try:
+            from ui.ui_limit_peaks import render_limit_peaks
+        except Exception as e:
+            st.error(f"涨停峰谷页加载失败：{type(e).__name__}: {e}")
+            st.stop()
+        render_limit_peaks(target_dt)
 
     # 场景 4: 题材共振
     elif page == "题材共振":
