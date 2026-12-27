@@ -14,10 +14,9 @@
 数据读取走 tools.utils.safe_read_csv（本地缺失时自动从 HF 公开仓拉取），
 窗口用到的历史涨跌停文件会在首次访问时按需下载并落盘缓存。
 """
-import os
 import re
 from collections import Counter
-from datetime import date as _date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 

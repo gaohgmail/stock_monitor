@@ -212,7 +212,7 @@ def render_limit_peaks(target_dt):
     if fig_mb is None:
         st.info("暂无每日最高板数据")
     else:
-        st.plotly_chart(fig_mb, use_container_width=True, key=f"peak_mb_chart_{avail}_{n_range}")
+        st.plotly_chart(fig_mb, width="stretch", key=f"peak_mb_chart_{avail}_{n_range}")
         today_b = max_board.get('today', 0)
         today_leaders = (max_board.get('leaders') or [[]])[-1] or []
         lead_txt = '、'.join(f"{x['name']}({x['code']})" for x in today_leaders) if today_leaders else '—'
@@ -289,7 +289,7 @@ def render_limit_peaks(target_dt):
             )
             fig_f = _focus_chart(focus, cur, f_stage, n_range)
             if fig_f is not None:
-                st.plotly_chart(fig_f, use_container_width=True, key=f"peak_focus_chart_{avail}_{n_range}")
+                st.plotly_chart(fig_f, width="stretch", key=f"peak_focus_chart_{avail}_{n_range}")
 
     # ---- 词频峰谷表 ----
     rows = []
@@ -326,7 +326,7 @@ def render_limit_peaks(target_dt):
     select_kwargs = inspect.signature(st.dataframe).parameters
     if 'on_select' in select_kwargs:
         event = st.dataframe(
-            df, hide_index=True, use_container_width=True, height=420,
+            df, hide_index=True, width="stretch", height=420,
             column_config=col_cfg, key="peak_table",
             on_select="rerun", selection_mode="single-row",
         )
@@ -340,7 +340,7 @@ def render_limit_peaks(target_dt):
                 st.session_state['peak_focus'] = picked
                 st.rerun()
     else:
-        st.dataframe(df, hide_index=True, use_container_width=True, height=420, column_config=col_cfg)
+        st.dataframe(df, hide_index=True, width="stretch", height=420, column_config=col_cfg)
 
     # ---------- 峰值复盘 Top20 ----------
     st.markdown(f"#### 🏆 峰值复盘（历史总次数 Top{lp.TOP_REVIEW}）")
@@ -367,7 +367,7 @@ def render_limit_peaks(target_dt):
             })
         df_pr = pd.DataFrame(pr)
         st.dataframe(
-            df_pr, hide_index=True, use_container_width=True, height=420,
+            df_pr, hide_index=True, width="stretch", height=420,
             column_config={
                 '峰日占当日涨停%': st.column_config.NumberColumn(format="%.1f%%"),
                 '当日/峰值%': st.column_config.NumberColumn(format="%.1f%%"),

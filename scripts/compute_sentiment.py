@@ -512,7 +512,7 @@ def load_calendar():
     with fh:
         rdr = csv.reader(fh)
         try:
-            header = next(rdr)
+            next(rdr)
         except StopIteration:
             return []
         for raw in rdr:

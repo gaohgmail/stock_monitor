@@ -181,13 +181,13 @@ def render_limit_structure(target_dt):
             ))
             fig.update_layout(height=300, template="plotly_white",
                               margin=dict(l=10, r=10, t=30, b=10), yaxis=dict(title="家数"))
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
         with col_b:
             show = bs[['board', 'count', 'share', 'one_word', 'late', 'avg_lock', 'avg_chg', 'names']].rename(columns={
                 'board': '板组', 'count': '家数', 'share': '占比%', 'one_word': '一字', 'late': '尾盘',
                 'avg_lock': '平均封单(亿)', 'avg_chg': '平均涨幅%', 'names': '代表股',
             })
-            st.dataframe(show, hide_index=True, use_container_width=True, height=300,
+            st.dataframe(show, hide_index=True, width="stretch", height=300,
                          column_config={
                              '占比%': st.column_config.NumberColumn(format="%.1f%%"),
                              '平均封单(亿)': st.column_config.NumberColumn(format="%.2f"),
@@ -210,12 +210,12 @@ def render_limit_structure(target_dt):
             fig2.update_layout(height=280, template="plotly_white",
                                margin=dict(l=10, r=30, t=20, b=10),
                                yaxis=dict(autorange='reversed', title=None), xaxis=dict(title="家数"))
-            st.plotly_chart(fig2, use_container_width=True)
+            st.plotly_chart(fig2, width="stretch")
         with col_b:
             show2 = ts[['bucket', 'count', 'share', 'avg_board', 'names']].rename(columns={
                 'bucket': '时间段', 'count': '家数', 'share': '占比%', 'avg_board': '平均连板', 'names': '代表股',
             })
-            st.dataframe(show2, hide_index=True, use_container_width=True, height=280,
+            st.dataframe(show2, hide_index=True, width="stretch", height=280,
                          column_config={
                              '占比%': st.column_config.NumberColumn(format="%.1f%%"),
                              '平均连板': st.column_config.NumberColumn(format="%.2f"),
@@ -234,7 +234,7 @@ def render_limit_structure(target_dt):
             ))
             fig3.update_layout(height=260, template="plotly_white",
                                margin=dict(l=10, r=10, t=20, b=10), yaxis=dict(title="家数"))
-            st.plotly_chart(fig3, use_container_width=True)
+            st.plotly_chart(fig3, width="stretch")
         with col_b:
             neg = data.get('lock_negative_count', 0)
             st.caption("封单额（亿）= 买一价×买一量（无卖一挂单时）；若有卖一量则取负值。"
@@ -244,7 +244,7 @@ def render_limit_structure(target_dt):
                 st.dataframe(
                     top_lock[['股票简称', '连续涨停天数', '封单额(亿)', '首次涨停时间']].rename(
                         columns={'股票简称': '名称', '连续涨停天数': '连板', '首次涨停时间': '首封时间'}),
-                    hide_index=True, use_container_width=True, height=260,
+                    hide_index=True, width="stretch", height=260,
                     column_config={'封单额(亿)': st.column_config.NumberColumn(format="%.2f")},
                 )
 
@@ -286,8 +286,8 @@ def render_limit_structure(target_dt):
             ))
             fig4.update_layout(height=max(220, 24 * len(top_r) + 60), template="plotly_white",
                                margin=dict(l=10, r=30, t=10, b=10), xaxis=dict(title="只数"))
-            st.plotly_chart(fig4, use_container_width=True)
+            st.plotly_chart(fig4, width="stretch")
             if len(reasons) > 15:
                 with st.expander(f"查看全部跌停词频（{len(reasons)} 个词条）"):
                     st.dataframe(pd.DataFrame(reasons).rename(columns={'term': '词条', 'count': '只数'}),
-                                 hide_index=True, use_container_width=True)
+                                 hide_index=True, width="stretch")

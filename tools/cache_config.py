@@ -2,7 +2,6 @@
 # tools/cache_config.py
 
 import functools
-import sys
 from typing import Callable, Any
 
 # ==================== 1. 环境检测 ====================

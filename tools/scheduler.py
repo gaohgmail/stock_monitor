@@ -14,7 +14,6 @@ import sys
 import time
 import warnings
 from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -464,8 +463,6 @@ def get_scheduler_if_running():
     检测调度器是否正在运行（通过锁文件）
     返回调度器实例（如果在本进程）或 True（如果在其他进程）或 None（未运行）
     """
-    global _scheduler_instance
-
     if _scheduler_instance is not None and _scheduler_initialized:
         return _scheduler_instance
 

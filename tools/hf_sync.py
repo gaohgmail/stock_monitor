@@ -11,6 +11,8 @@ HF 匿名拉取并落盘缓存，保证 ui/ui_main.py 在干净环境也能跑�
 - 仅处理 data/ 下的相对路径；仓库自带的 metadata / analysis_results 不受影响。
 - 失败（404/超时）只返回 False，调用方按“文件不存在”的原逻辑降级。
 """
+import logging
+logger = logging.getLogger(__name__)
 import json
 import os
 import threading
@@ -89,7 +91,7 @@ def _fetch_to_file(url: str, dest: Path, timeout: int = 30, retries: int = 2) ->
         tmp.unlink(missing_ok=True)
     except Exception:
         pass
-    print(f'[hf_sync] 拉取失败 {url}: {last_err}')
+    logger.warning(f'[hf_sync] 拉取失败 {url}: {last_err}')
     return False
 
 
@@ -113,7 +115,7 @@ def ensure(local_path) -> bool:
         if not ok:
             _negative.add(rel)
         else:
-            print(f'[hf_sync] 已从 HF 拉取 {rel}')
+            logger.debug(f'[hf_sync] 已从 HF 拉取 {rel}')
         return ok
 
 
@@ -131,7 +133,7 @@ def remote_files() -> list:
         _siblings_cache.update(ts=now, files=files)
         return files
     except Exception as e:
-        print(f'[hf_sync] 读取远端文件清单失败: {e}')
+        logger.warning(f'[hf_sync] 读取远端文件清单失败: {e}')
         return _siblings_cache['files'] or []
 
 

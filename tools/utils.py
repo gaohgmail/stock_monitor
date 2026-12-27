@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+import logging
+logger = logging.getLogger(__name__)
 # tools/utils.py
 
 import sys
@@ -7,8 +9,7 @@ import subprocess
 import pandas as pd
 import numpy as np
 from pathlib import Path
-from typing import List, Optional, Union, Tuple
-from io import StringIO
+from typing import List, Optional
 
 # 尝试导入 streamlit
 try:
@@ -99,10 +100,10 @@ def safe_read_csv(
         try:
             return pd.read_csv(file_path, encoding='gbk', **read_params)
         except Exception as e:
-            print(f"⚠️ 文件读取失败 (GBK): {file_path} - {e}")
+            logger.warning(f"⚠️ 文件读取失败 (GBK): {file_path} - {e}")
             return pd.DataFrame()
     except Exception as e:
-        print(f"⚠️ 文件读取异常: {file_path} - {e}")
+        logger.warning(f"⚠️ 文件读取异常: {file_path} - {e}")
         return pd.DataFrame()
 
 
@@ -300,7 +301,7 @@ def save_to_csv(df: pd.DataFrame, file_path: Path, index: bool = False):
 def open_file_or_dir(path: Path):
     """使用系统默认程序打开文件或目录"""
     if not path.exists():
-        print(f"路径不存在: {path}")
+        logger.warning(f"路径不存在: {path}")
         return
     
     if sys.platform == 'win32':
@@ -342,7 +343,7 @@ def apply_condition(df: pd.DataFrame, column: str, operator: str, value) -> pd.D
             val_list = value.split(',') if isinstance(value, str) else value
             return df[df[column].isin(val_list)]
     except Exception as e:
-        print(f"Filter Error: {e}")
+        logger.debug(f"Filter Error: {e}")
         return df
     
     return df

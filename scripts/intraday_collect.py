@@ -40,7 +40,6 @@ import csv
 import datetime as dt
 import gzip
 import io
-import json
 import os
 import time
 import urllib.error

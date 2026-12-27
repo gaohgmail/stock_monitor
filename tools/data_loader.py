@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
+import logging
+logger = logging.getLogger(__name__)
 # tools/data_loader.py
 
 import pandas as pd
-import numpy as np
 from datetime import datetime, timezone, timedelta, date
 from typing import List, Optional
 
-from tools.config import CALENDAR_PATH, DATA_DIR, CONCEPT_PATH, COL, COLUMN_MAPPING
+from tools.config import CALENDAR_PATH, DATA_DIR, CONCEPT_PATH, COL
 from tools.utils import safe_read_csv, clean_dataframe, ensure_numeric_columns
 from tools.cache_config import cached_data, CACHE_TTL
 
@@ -39,7 +40,7 @@ def get_trade_dates(count: int = 30) -> List[datetime]:
     """
     if not CALENDAR_PATH.exists():
         # Fallback: 如果没有日历文件，返回最近的 N 天（简单回退模式）
-        print(f"⚠️ 警告: 交易日历文件丢失 {CALENDAR_PATH}")
+        logger.warning(f"⚠️ 警告: 交易日历文件丢失 {CALENDAR_PATH}")
         return [datetime.combine(date.today() - timedelta(days=i), datetime.min.time()) for i in range(count)][::-1]
 
     # 读取日历

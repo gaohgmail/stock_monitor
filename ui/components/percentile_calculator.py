@@ -122,7 +122,7 @@ def render_sentiment_table(df, stage_name="收盘"):
     st.dataframe(
         view_df.style.applymap(style_sentiment_cells, subset=data_cols).format(precision=1),
         hide_index=True, 
-        use_container_width=True
+        width="stretch"
     )
 
 # ==================== 4. Streamlit 主程序 ====================

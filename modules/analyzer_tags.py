@@ -7,7 +7,7 @@
 import pandas as pd
 import numpy as np
 from datetime import datetime
-from typing import Optional, Tuple, Dict
+from typing import Optional
 
 from tools.config import COL
 from tools.utils import calculate_limit_up_numpy
@@ -67,7 +67,6 @@ def _prepare_base_data(df_today: pd.DataFrame,
     数据清洗与基础特征计算
     """
     amt_col = COL.STD_AMOUNT
-    price_col = COL.STD_PRICE
 
     # 1. 基础合并：今日数据 + 昨日量能（竞价或收盘）
     df = df_today.merge(

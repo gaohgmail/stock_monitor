@@ -8,15 +8,11 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from datetime import datetime, timedelta
 
-from tools.config import COL
 from core.service_layer import market_service, DataStatus
 from ui.ui_concepts import (
-    COLUMNS,
     COLUMN_LABELS,
-    STRONG_CONCEPT_CONDITIONS,
     _standardize_column_names,
     _find_column,
-    _create_mini_bar_chart,
     _precompute_column_indices,
     highlight_concepts
 )
@@ -274,9 +270,7 @@ def _render_history_table(df: pd.DataFrame):
         st.info("暂无历史数据")
         return
     
-    name_col = _find_column(df, "concept_name")
     date_col = _find_column(df, "date")
-    stage_col = _find_column(df, "stage")
     
     column_labels = COLUMN_LABELS
     

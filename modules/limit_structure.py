@@ -12,6 +12,8 @@
 - 封单额（亿）smart 口径：有卖一量取 -卖一价×卖一量，否则 买一价×买一量。
 - 一字板 = 首次涨停时间 ≤ 09:25:59；尾盘板 = 首次涨停时间 ≥ 14:30:00。
 """
+import logging
+logger = logging.getLogger(__name__)
 import re
 from collections import Counter
 
@@ -231,7 +233,7 @@ def analyze_auction_limit_up(date_str):
         from modules.analyzer_limit_tags import analyze_limit_up_tags
         df = analyze_limit_up_tags(_to_dt(date_str), stage='竞价')
     except Exception as e:
-        print(f'[WARN] analyze_auction_limit_up {date_str}: {e}')
+        logger.debug(f'[WARN] analyze_auction_limit_up {date_str}: {e}')
         df = pd.DataFrame()
     if df is None or df.empty:
         return pd.DataFrame()

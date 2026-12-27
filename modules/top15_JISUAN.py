@@ -3,11 +3,11 @@
 增量计算 Top15 股票数据
 支持增量更新，计算股票的出现次数和连续天数
 """
+import logging
+logger = logging.getLogger(__name__)
 
 import sys
-import os
 import pandas as pd
-import warnings
 from pathlib import Path
 from datetime import datetime
 
@@ -40,7 +40,7 @@ def get_raw_data_dates():
             from tools.hf_sync import remote_raw_dates
             dates.update(remote_raw_dates())
         except Exception as e:
-            print(f'⚠️ 读取 HF 远端日期失败: {e}')
+            logger.warning(f'⚠️ 读取 HF 远端日期失败: {e}')
     return sorted(list(dates))
 
 
@@ -70,7 +70,7 @@ def read_historical_data():
         df['日期'] = pd.to_datetime(df['日期'])
         return df
     except Exception as e:
-        print(f"⚠️ 读取历史数据失败: {e}")
+        logger.warning(f"⚠️ 读取历史数据失败: {e}")
         return pd.DataFrame()
 
 
@@ -155,11 +155,11 @@ def calculate_top15_for_date(date_str):
         except Exception:
             pass
         if not file_path.exists():
-            print(f"⚠️ {date_str} {data_type} 数据文件不存在")
+            logger.warning(f"⚠️ {date_str} {data_type} 数据文件不存在")
             continue
         
         if file_path.stat().st_size == 0:
-            print(f"⚠️ {date_str} {data_type} 数据文件为空")
+            logger.warning(f"⚠️ {date_str} {data_type} 数据文件为空")
             continue
         
         # 读取数据
@@ -167,15 +167,15 @@ def calculate_top15_for_date(date_str):
         
         # 验证数据完整性
         if df_raw.empty:
-            print(f"⚠️ {date_str} {data_type} 数据读取为空")
+            logger.warning(f"⚠️ {date_str} {data_type} 数据读取为空")
             continue
         
         if '金额' not in df_raw.columns:
-            print(f"⚠️ {date_str} {data_type} 数据缺少 '金额' 列")
+            logger.warning(f"⚠️ {date_str} {data_type} 数据缺少 '金额' 列")
             continue
         
         if df_raw['金额'].isna().all():
-            print(f"⚠️ {date_str} {data_type} 数据 '金额' 列全部为空")
+            logger.warning(f"⚠️ {date_str} {data_type} 数据 '金额' 列全部为空")
             continue
         
         # 计算 Top15
@@ -183,7 +183,7 @@ def calculate_top15_for_date(date_str):
         
         # 验证计算结果
         if df_top15.empty:
-            print(f"⚠️ {date_str} {data_type} 计算 Top15 结果为空")
+            logger.warning(f"⚠️ {date_str} {data_type} 计算 Top15 结果为空")
             continue
         
         # 处理数据格式
@@ -195,14 +195,14 @@ def calculate_top15_for_date(date_str):
         existing_columns = [col for col in columns_to_keep if col in df_top15.columns]
         
         if len(existing_columns) < 4:  # 至少需要日期、类型、股票代码、金额
-            print(f"⚠️ {date_str} {data_type} 数据缺少必要列")
+            logger.warning(f"⚠️ {date_str} {data_type} 数据缺少必要列")
             continue
         
         df_top15 = df_top15[existing_columns]
         results.append(df_top15)
     
     if not results:
-        print(f"⚠️ {date_str} 没有有效的 Top15 数据")
+        logger.warning(f"⚠️ {date_str} 没有有效的 Top15 数据")
         return None
     
     return pd.concat(results, ignore_index=True)
@@ -292,7 +292,7 @@ def display_statistics(df_new):
         print(f"\n  【{data_type}行情】")
         
         if df_type_today.empty:
-            print(f"  Top15数量: 0 条")
+            print("  Top15数量: 0 条")
             continue
 
         print(f"  {'股票代码':<12}{'股票简称':<10}{'出现次数':<10}{'连续天数':<10}")
@@ -327,7 +327,7 @@ def save_to_file(df_new):
             # 根据日期、类型、股票代码去重，保留最后出现的记录
             df_combined = df_combined.drop_duplicates(subset=['日期', '类型', '股票代码'], keep='last')
             df_combined.to_csv(TOP15_CACHE_PATH, index=False, encoding='utf_8_sig')
-        except Exception as e:
+        except Exception:
             # 如果读取失败，直接追加
             df_save.to_csv(TOP15_CACHE_PATH, mode='a', header=False, index=False, encoding='utf_8_sig')
     else:
@@ -348,7 +348,7 @@ def calculate_and_save_top15():
     missing_dates = sorted(set(missing_auction + missing_close))
     
     if not missing_dates:
-        print("✅ 没有缺失的日期")
+        logger.debug("✅ 没有缺失的日期")
         return df_current
     
     trade_dates_all = [d.strftime('%Y-%m-%d') for d in get_trade_dates(count=500)]
@@ -403,9 +403,9 @@ def main():
         
         df_current = pd.concat([df_current, df_new], ignore_index=True)
         
-        print(f"  ✅ {date_str} 数据已保存")
+        logger.debug(f"  ✅ {date_str} 数据已保存")
 
-    print(f"\n{'=' * 80}\n✅ 所有缺失日期计算完成 (逐天保存)\n{'=' * 80}")
+    logger.debug(f"\n{'=' * 80}\n✅ 所有缺失日期计算完成 (逐天保存)\n{'=' * 80}")
 
 
 if __name__ == '__main__':

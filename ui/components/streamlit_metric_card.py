@@ -14,7 +14,7 @@ class CardStyle:
     FONT_VALUE = "24px"
     FONT_DELTA = "18px"
     FONT_PCT = "17px"
-    FONT_PCT_SMALL = "16px"
+    FONT_PCT_SMALL = "12px"
     
     # 颜色
     COLOR_TEXT = "#333"
@@ -285,8 +285,8 @@ def render_combined_metric_card(
         bg1, text1, sub1, _ = get_pct_visuals(pct_val1)
         bg2, text2, sub2, _ = get_pct_visuals(pct_val2)
         pct_html = f'''<div style="display:flex;width:100%;">
-<div style="flex:1 1 0%;background-color:{bg1};color:{text1};padding:4px 8px;font-size:{CardStyle.FONT_PCT_SMALL};font-weight:500;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-right:1px solid rgba(255,255,255,0.3);">{sub1}</div>
-<div style="flex:1 1 0%;background-color:{bg2};color:{text2};padding:4px 8px;font-size:{CardStyle.FONT_PCT_SMALL};font-weight:500;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{sub2}</div>
+<div style="flex:1 1 0%;background-color:{bg1};color:{text1};padding:4px 4px;font-size:{CardStyle.FONT_PCT_SMALL};font-weight:600;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-right:1px solid rgba(255,255,255,0.3);">{sub1}</div>
+<div style="flex:1 1 0%;background-color:{bg2};color:{text2};padding:4px 4px;font-size:{CardStyle.FONT_PCT_SMALL};font-weight:600;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{sub2}</div>
 </div>'''
     elif pct_val1 is not None and not pd.isna(pct_val1):
         pct_html = _build_pct_html(pct_val1)

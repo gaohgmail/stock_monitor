@@ -1,6 +1,4 @@
 import streamlit as st
-import pandas as pd
-from datetime import datetime
 from modules.data_loader import get_trade_dates
 from modules.analyzer import analyze_auction_flow, calculate_auto_concepts
 
@@ -64,7 +62,7 @@ def render_concept_dashboard(selected_date=None, prev_date=None):
     # 在界面显示当前锁定的分析日期
     st.info(f"📅 当前分析：{today_date.strftime('%Y-%m-%d')} (对比日：{prev_date.strftime('%Y-%m-%d')})")
     
-    with st.spinner(f"正在分析题材数据..."):
+    with st.spinner("正在分析题材数据..."):
         try:
             # 1. 执行核心分析逻辑
             result = analyze_auction_flow(today_date, prev_date)

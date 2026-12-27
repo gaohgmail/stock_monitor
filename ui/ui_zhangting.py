@@ -272,7 +272,7 @@ def _show_up_table(d, auction=False, height=420):
         '放量倍数': st.column_config.NumberColumn("放量倍数", format="%.2f"),
         '封单额(亿)': st.column_config.NumberColumn("封单额(亿)", format="%.2f"),
     }
-    st.dataframe(d, hide_index=True, use_container_width=True, height=height,
+    st.dataframe(d, hide_index=True, width="stretch", height=height,
                  column_config={k: v for k, v in col_cfg.items() if k in d.columns})
 
 
@@ -354,7 +354,7 @@ def render_limit_analysis(target_dt):
                 '跌停原因类型': '跌停原因', '首次跌停时间': '首跌时间', '最终跌停时间': '末跌时间',
                 '封单额(亿)': '封单额(亿)', '市值(亿)': '市值(亿)',
             })
-            st.dataframe(d, hide_index=True, use_container_width=True, height=360, column_config={
+            st.dataframe(d, hide_index=True, width="stretch", height=360, column_config={
                 '跌幅': st.column_config.NumberColumn("跌幅", format="%.2f%%"),
                 '连跌天数': st.column_config.NumberColumn("连跌天数", format="%d天"),
                 '封单额(亿)': st.column_config.NumberColumn("封单额(亿)", format="%.2f"),
@@ -367,7 +367,7 @@ def render_limit_analysis(target_dt):
             d['代码'] = d['股票代码'].astype(str).str.replace(r'^(sz|sh|bj)', '', regex=True)
             d = d[['代码', '股票简称', '竞价跌幅', '市值(亿)']].rename(
                 columns={'股票简称': '名称', '竞价跌幅': '竞价跌幅', '市值(亿)': '市值(亿)'})
-            st.dataframe(d, hide_index=True, use_container_width=True,
+            st.dataframe(d, hide_index=True, width="stretch",
                          column_config={'竞价跌幅': st.column_config.NumberColumn(format="%.2f%%"),
                                         '市值(亿)': st.column_config.NumberColumn(format="%.1f")})
 
@@ -397,7 +397,7 @@ def render_limit_analysis(target_dt):
                 ))
                 fig.update_layout(height=300, template="plotly_white",
                                   margin=dict(l=10, r=10, t=20, b=10), yaxis=dict(title="家数"))
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
         with col_b:
             mb = ov['max_board']
             leaders = df_close[df_close['连续涨停天数'] == mb]['股票简称'].tolist() if mb else []

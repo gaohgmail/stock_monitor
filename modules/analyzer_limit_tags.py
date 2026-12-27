@@ -12,6 +12,8 @@
     # 保存结果
     save_limit_up_results(df, pd.DataFrame(), datetime(2026, 2, 6))
 """
+import logging
+logger = logging.getLogger(__name__)
 
 import sys
 from pathlib import Path
@@ -261,4 +263,4 @@ def save_limit_up_results(df_auction: pd.DataFrame, df_close: pd.DataFrame,
         output_dir: 输出目录（默认analysis_results/market_daily）
     """
     save_limit_up_data(df_auction, df_close, today_date, output_dir)
-    print(f"[{today_date.date()}] 涨停分析结果已成功保存")
+    logger.debug(f"[{today_date.date()}] 涨停分析结果已成功保存")

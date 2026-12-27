@@ -20,10 +20,11 @@
     # 3. 批量获取（自动并发）
     df_batch = get_limit_up_batch(dates, stage=MarketStage.AUCTION, max_workers=4)
 """
+import logging
+logger = logging.getLogger(__name__)
 
-import os
 from typing import Optional, Dict, Any, Tuple, List, Callable, Union
-from datetime import datetime, time, timedelta
+from datetime import datetime, time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -34,7 +35,6 @@ import pandas as pd
 # 业务模块导入
 # ----------------------------------------------------------------------------
 import sys
-from pathlib import Path
 
 # 添加项目根目录到 Python 路径
 project_root = Path(__file__).parent.parent
@@ -50,9 +50,7 @@ from tools.config import (
     LIMIT_UP_DIR,
     CONCEPT_DIR,
     DATA_DIR,
-    TOP15_CACHE_PATH,
-    COL
-)
+    )
 from tools.data_loader import get_trade_dates
 
 
@@ -144,7 +142,7 @@ class FileStorage:
         try:
             # 快速检查文件大小
             if file_path.stat().st_size == 0:
-                print(f"📂 文件为空: {file_path.name}")
+                logger.warning(f"📂 文件为空: {file_path.name}")
                 return None
 
             df = pd.read_csv(file_path, encoding='utf-8-sig')
@@ -156,7 +154,7 @@ class FileStorage:
             return df
 
         except (pd.errors.EmptyDataError, Exception) as e:
-            print(f"⚠️ 加载文件异常 {file_path.name}: {e}")
+            logger.warning(f"⚠️ 加载文件异常 {file_path.name}: {e}")
             return None
 
     def save(self, df: pd.DataFrame, file_path: Path) -> Optional[str]:
@@ -167,10 +165,10 @@ class FileStorage:
         try:
             file_path.parent.mkdir(parents=True, exist_ok=True)
             df.to_csv(file_path, index=False, encoding='utf-8-sig', float_format='%.2f')
-            print(f"💾 已保存: {file_path.name}")
+            logger.debug(f"💾 已保存: {file_path.name}")
             return str(file_path)
         except Exception as e:
-            print(f"❌ 保存失败 {file_path}: {e}")
+            logger.warning(f"❌ 保存失败 {file_path}: {e}")
             return None
 
 
@@ -237,7 +235,7 @@ class MarketService:
         # 1. 内存缓存
         cached = self.cache.get(cache_key)
         if cached is not None:
-            print(f"⚡ 内存命中: {cache_key}")
+            logger.debug(f"⚡ 内存命中: {cache_key}")
             return DataResult(cached, DataStatus.OK, '内存缓存')
 
         # 2. 文件缓存
@@ -257,7 +255,7 @@ class MarketService:
         try:
             result = compute_func()
         except Exception as e:
-            print(f"❌ 计算异常: {e}")
+            logger.warning(f"❌ 计算异常: {e}")
             return DataResult(pd.DataFrame(), DataStatus.ERROR, str(e))
 
         # 5. 处理结果与持久化
@@ -300,11 +298,11 @@ class MarketService:
     
             # --- 增加以下容错逻辑 ---
             if full_data is None or full_data.empty:
-                print("⚠️ 情绪数据为空，无法进行筛选")
+                logger.warning("⚠️ 情绪数据为空，无法进行筛选")
                 return pd.DataFrame()
     
             if '日期' not in full_data.columns:
-                print(f"❌ 关键错误：数据中缺少 '日期' 列。当前列名: {full_data.columns.tolist()}")
+                logger.warning(f"❌ 关键错误：数据中缺少 '日期' 列。当前列名: {full_data.columns.tolist()}")
                 # 尝试修复：如果第一列没名字，可能就是日期
                 if full_data.iloc[:, 0].dtype == object: 
                     full_data.rename(columns={full_data.columns[0]: '日期'}, inplace=True)
@@ -333,7 +331,7 @@ class MarketService:
             return DataStatus.RAW_DATA_MISSING, f'{date.date()} {stage_str} 原始数据缺失'
 
         def compute():
-            print(f"🔧 计算涨停: {date.date()} {stage_str}")
+            logger.debug(f"🔧 计算涨停: {date.date()} {stage_str}")
             return analyze_limit_up_tags(date, stage=stage_str)
 
         return self._get_data_flow(cache_key, file_path, compute, check_raw, get_status_msg)
@@ -350,7 +348,7 @@ class MarketService:
         # 1. 内存缓存
         cached = self.cache.get(cache_key)
         if cached:
-            print(f"⚡ 内存命中: {cache_key}")
+            logger.debug(f"⚡ 内存命中: {cache_key}")
             return (DataResult(cached[0], DataStatus.OK, '内存缓存'), 
                     DataResult(cached[1], DataStatus.OK, '内存缓存'))
 
@@ -374,7 +372,7 @@ class MarketService:
                     DataResult(pd.DataFrame(), status, msg))
 
         # 4. 计算
-        print(f"🔧 计算题材: {date.date()} {type_str}")
+        logger.debug(f"🔧 计算题材: {date.date()} {type_str}")
         try:
             df_stats, df_details = get_concepts_data(date, data_type=type_str)
         except Exception as e:
@@ -402,15 +400,15 @@ class MarketService:
         
         if full_data is None:
             # 首次访问，触发增量计算
-            print(f"📊 首次加载Top15数据...")
+            logger.debug("📊 首次加载Top15数据...")
             try:
                 full_data = calc_and_save_top15()
                 # 去重：根据日期、类型、股票代码
                 if not full_data.empty and '日期' in full_data.columns:
                     full_data = full_data.drop_duplicates(subset=['日期', '类型', '股票代码'], keep='last')
-                print(f"✅ Top15数据已加载到内存，共 {len(full_data)} 条记录")
+                logger.debug(f"✅ Top15数据已加载到内存，共 {len(full_data)} 条记录")
             except Exception as e:
-                print(f"⚠️ 加载Top15数据失败: {e}")
+                logger.warning(f"⚠️ 加载Top15数据失败: {e}")
                 full_data = pd.DataFrame()
             
             self.cache.set(cache_key, full_data)
@@ -423,9 +421,9 @@ class MarketService:
         result = full_data[full_data['日期'] == date_str].copy()
         
         if not result.empty:
-            print(f"⚡ 内存查询 Top15: {date_str} 共 {len(result)} 条记录")
+            logger.debug(f"⚡ 内存查询 Top15: {date_str} 共 {len(result)} 条记录")
         else:
-            print(f"⚠️ 内存查询 Top15: {date_str} 未找到数据")
+            logger.warning(f"⚠️ 内存查询 Top15: {date_str} 未找到数据")
             
         return result
 
@@ -444,7 +442,7 @@ class MarketService:
             cache_key = self.cache.get_key("concept_history", datetime.now(), concept=concept_name, days=days)
             cached = self.cache.get(cache_key)
             if cached is not None:
-                print(f"⚡ 内存命中: {cache_key}")
+                logger.debug(f"⚡ 内存命中: {cache_key}")
                 return cached
             
             # 2. 获取最近 N 个交易日（自动处理周末/节假日）
@@ -481,16 +479,16 @@ class MarketService:
             # 7. 存入内存缓存
             self.cache.set(cache_key, result)
             
-            print(f"📊 题材历史查询: {concept_name}，找到 {len(result)} 天数据")
+            logger.debug(f"📊 题材历史查询: {concept_name}，找到 {len(result)} 天数据")
             return result
             
         except Exception as e:
-            print(f"❌ 搜索题材历史失败: {e}")
+            logger.warning(f"❌ 搜索题材历史失败: {e}")
             return pd.DataFrame()
     
     def clear_memory_cache(self):
         self.cache.clear()
-        print("🧹 内存缓存已清空")
+        logger.debug("🧹 内存缓存已清空")
 
 
 # 全局单例
@@ -528,13 +526,13 @@ def _batch_process(
 
     # 2. 计算缺失数据
     if missing_dates:
-        print(f"🔧 {desc}: 需计算 {len(missing_dates)}/{len(dates)} 天 (并发: {max_workers or 'Serial'})")
+        logger.debug(f"🔧 {desc}: 需计算 {len(missing_dates)}/{len(dates)} 天 (并发: {max_workers or 'Serial'})")
         
         def safe_compute(d):
             try:
                 return (d, 'computed', compute_func(d))
             except Exception as e:
-                print(f"❌ {desc}计算失败 {d.date()}: {e}")
+                logger.warning(f"❌ {desc}计算失败 {d.date()}: {e}")
                 return (d, 'error', None)
 
         if max_workers and max_workers > 1:
@@ -647,7 +645,7 @@ def warmup_cache(dates: List[datetime], verbose: bool = True) -> Dict[str, Any]:
     """缓存预热工具"""
     stats = {'success': 0, 'failed': 0, 'skipped': 0}
     
-    print(f"🔥 开始预热 {len(dates)} 天的数据...")
+    logger.debug(f"🔥 开始预热 {len(dates)} 天的数据...")
     
     # 使用串行调用即可，因为底层 get_limit_up_data 等方法已经包含了完整的流程
     # 如果需要并发预热，可以直接调用 get_limit_up_batch(dates, max_workers=4)
@@ -664,7 +662,7 @@ def warmup_cache(dates: List[datetime], verbose: bool = True) -> Dict[str, Any]:
         
         stats['success'] = len(dates) # 简化统计
     except Exception as e:
-        print(f"❌ 预热过程出错: {e}")
+        logger.warning(f"❌ 预热过程出错: {e}")
         stats['failed'] += 1
         
 

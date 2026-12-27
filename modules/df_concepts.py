@@ -9,15 +9,15 @@
 - 增量先锋识别
 - 双涨幅标签展示
 """
+import logging
+logger = logging.getLogger(__name__)
 
 import pandas as pd
-import numpy as np
 from datetime import datetime
-from typing import Optional, Tuple, List, Dict
+from typing import Tuple
 
-from tools.config import COL, BLACKLIST, HOT_KEYWORDS
+from tools.config import COL
 from tools.data_loader import read_market_data, load_concept_data, get_trade_dates
-from tools.utils import ensure_numeric_columns, add_hot_keywords_vectorized, calculate_limit_up_numpy
 from modules.analyzer_tags import build_merged_tags, build_close_tags, build_auction_tags
 
 
@@ -221,7 +221,7 @@ def _find_increment_leaders(df_valid: pd.DataFrame, target_date: datetime, prev_
                 how='left'
             )
     except Exception as e:
-        print(f"获取合并标签出错: {e}")
+        logger.warning(f"获取合并标签出错: {e}")
     
     leaders['合并标签'] = leaders.get('合并标签', '--').fillna('--')
     leaders['竞价涨幅'] = leaders.get('竞价涨幅', None)
@@ -347,7 +347,7 @@ def get_concepts_data(
                 how='left'
             )
     except Exception as e:
-        print(f"获取涨跌停状态出错: {e}")
+        logger.warning(f"获取涨跌停状态出错: {e}")
 
     # 12. 计算题材基础统计
     stats = _calculate_concept_stats(df_valid)
@@ -382,7 +382,7 @@ def get_concepts_data(
             if stock_col in stats.columns:
                 stats[stock_col] = stats[stock_col].fillna('')
     except Exception as e:
-        print(f"计算题材涨跌停统计出错: {e}")
+        logger.warning(f"计算题材涨跌停统计出错: {e}")
 
     # 14. 寻找增量先锋
     leaders = _find_increment_leaders(df_valid, target_date, prev_date_dt)
@@ -407,7 +407,7 @@ def get_concepts_data(
             )
             df_stocks['合并标签'] = df_stocks['合并标签'].fillna('--')
     except Exception as e:
-        print(f"获取合并标签出错: {e}")
+        logger.warning(f"获取合并标签出错: {e}")
 
     # 17. 精简 stock_details 列 - 只保留UI下钻需要的列
     # 需要的列：股票代码、股票名称、涨跌幅、成交额、增量(亿)、tags、合并标签

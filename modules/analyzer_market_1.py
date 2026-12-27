@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
+import logging
+logger = logging.getLogger(__name__)
 # modules/analyzer_market.py
 # 高性能市场情绪分析引擎 - 全向量化优化版本 (集成养家心法指标)
 
 import pandas as pd
 import numpy as np
 from typing import Dict, List, Optional, Tuple
-from datetime import datetime, timedelta
-import time
+from datetime import datetime
 
 from tools.config import (
     DATA_DIR, 
@@ -136,7 +137,6 @@ def _calc_daily_sentiment(df: pd.DataFrame, prefix: str) -> Dict[str, float]:
     mask_not_st = np.char.find(names_lower, 'st') == -1
     
     mask_sh = np.char.startswith(codes, 'sh')
-    mask_sz = np.char.startswith(codes, 'sz')
     mask_cyb = np.char.startswith(codes, 'sz3')
     
     m_valid = mask_not_st
@@ -405,7 +405,7 @@ def get_sentiment_trend_report(date_list: List[datetime]) -> pd.DataFrame:
     if needed_dates:
         # 去重
         needed_dates = sorted(list(set(needed_dates)))
-        print(f"📊 增量计算 {len(needed_dates)} 个日期的情绪数据 (含养家心法)...")
+        logger.debug(f"📊 增量计算 {len(needed_dates)} 个日期的情绪数据 (含养家心法)...")
         
         for d in needed_dates:
             row = process_single_date(d)
@@ -437,11 +437,11 @@ def get_sentiment_trend_report(date_list: List[datetime]) -> pd.DataFrame:
         
         final_df[used_cols].to_csv(SENTIMENT_TREND_PATH, index=False, encoding='utf-8-sig', float_format='%.2f')
         
-        print(f"✅ 缓存已更新，包含 Top15/Top20 情绪指标")
+        logger.debug("✅ 缓存已更新，包含 Top15/Top20 情绪指标")
     else:
         final_df = old_df
         if not final_df.empty:
-            print("📋 使用缓存数据")
+            logger.debug("📋 使用缓存数据")
     
     if not final_df.empty:
         requested_dates = set(date_strs)

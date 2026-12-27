@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-from typing import Optional, Any
+from typing import Any
 
 from tools.config import COL
 from ui.components.market_type_colors import MarketTypeColors
@@ -260,107 +260,97 @@ def render_distribution_chart(df: pd.DataFrame):
 
 # ==================== KPI渲染 ====================
 def _render_kpi_section(df: pd.DataFrame, prefix: str, title: str, latest: pd.Series, prev: pd.Series):
-    """渲染KPI指标区域"""
+    """渲染 KPI 指标区域（4/5 列自适应分行，避免宽屏挤字、窄屏裁切）"""
     st.markdown(f"##### {title}")
-    
-    # 列布局：竞价8列，收盘10列
-    cols = st.columns([1.2, 1, 1, 1, 1, 1, 0.75, 0.75, 0.75, 0.75]) if prefix == '收盘' else st.columns(8)
-    
-    # 1. 总额
-    amt = _safe_get(latest, f'{prefix}_总额', 0)
-    amt_diff = _safe_get(latest, f'{prefix}_资金增减', 0)
-    amt_pct_change = _safe_get(latest, f'{prefix}_增减幅', 0)
-    amt_pct_text = f"({amt_pct_change*100:+.2f}%)" if amt_pct_change else ""
-    render_metric_with_subcard(
-        cols[0], f"💰 {prefix}总额", f"{amt:.2f}亿",
-        _safe_get(latest, f'{prefix}_成交额百分位', np.nan),
-        f"{amt_diff:+.2f}亿 {amt_pct_text}"
-    )
-    
-    # 2. 全场涨跌比（高亮）
-    ratio = _safe_get(latest, f'{prefix}_全场涨跌比', 0)
-    prev_ratio = _safe_get(prev, f'{prefix}_全场涨跌比', ratio)
-    ratio_delta = ratio - prev_ratio if pd.notnull(prev_ratio) else 0
-    render_metric_with_subcard(
-        cols[1], "📊 全场涨跌比", f"{ratio:.2f}",
-        _safe_get(latest, f'{prefix}_涨跌比_pct', np.nan),
-        f"{ratio_delta:+.2f}",
-        highlight_border=True
-    )
-    
-    # 3. 上海涨跌比
-    render_metric_with_subcard(
-        cols[2], "🏢 上海涨跌比", f"{_safe_get(latest, f'{prefix}_上海涨跌比', 0):.2f}",
-        None, f"{int(_safe_get(latest, f'{prefix}_上海额_diff', 0)):+}亿"
-    )
-    
-    # 4. 创业涨跌比
-    render_metric_with_subcard(
-        cols[3], "🚀 创业涨跌比", f"{_safe_get(latest, f'{prefix}_创业涨跌比', 0):.2f}",
-        _safe_get(latest, f'{prefix}_创业额百分位', np.nan),
-        f"{int(_safe_get(latest, f'{prefix}_创业额_diff', 0)):+}亿"
-    )
-    
-    # 5. 涨停/跌停
-    render_combined_metric_card(
-        cols[4], "📈 涨停/跌停",
-        f"{int(_safe_get(latest, f'{prefix}_涨停', 0))}家",
-        f"{int(_safe_get(latest, f'{prefix}_跌停', 0))}家",
-        _safe_get(latest, f'{prefix}_涨停数百分位', np.nan),
-        _safe_get(latest, f'{prefix}_跌停数百分位', np.nan),
-        f"{int(_safe_get(latest, f'{prefix}_涨停_diff', 0)):+d}家",
-        f"{int(_safe_get(latest, f'{prefix}_跌停_diff', 0)):+d}家"
-    )
-    
-    # 6. 强力/极弱
-    render_combined_metric_card(
-        cols[5], "💪 强力/极弱",
-        f"{int(_safe_get(latest, f'{prefix}_强力', 0))}家",
-        f"{int(_safe_get(latest, f'{prefix}_极弱', 0))}家",
-        _safe_get(latest, f'{prefix}_强力数百分位', np.nan),
-        _safe_get(latest, f'{prefix}_极弱数百分位', np.nan),
-        f"{int(_safe_get(latest, f'{prefix}_强力_diff', 0)):+d}家",
-        f"{int(_safe_get(latest, f'{prefix}_极弱_diff', 0)):+d}家"
-    )
-    
-    # 7. 核心指标（竞价/收盘不同）
-    _render_core_metrics(cols, prefix, latest)
-    
-    st.markdown("---")
 
+    def card_total(col):
+        amt = _safe_get(latest, f'{prefix}_总额', 0)
+        amt_diff = _safe_get(latest, f'{prefix}_资金增减', 0)
+        amt_pct_change = _safe_get(latest, f'{prefix}_增减幅', 0)
+        amt_pct_text = f"({amt_pct_change * 100:+.2f}%)" if amt_pct_change else ""
+        render_metric_with_subcard(
+            col, f"💰 {prefix}总额", f"{amt:.2f}亿",
+            _safe_get(latest, f'{prefix}_成交额百分位', np.nan),
+            f"{amt_diff:+.2f}亿 {amt_pct_text}",
+        )
 
-def _render_core_metrics(cols, prefix: str, latest: pd.Series):
-    """渲染核心指标（竞价/收盘不同）"""
-    if prefix == '竞价':
-        # 竞价：核心溢价、妖股溢价
-        core = _safe_get(latest, '竞价_核心溢价', 0)
-        render_metric_with_color_and_pct(
-            cols[6], "🎯 核心溢价", f"{core:.2f}%",
-            _get_value_color(core),
-            _safe_get(latest, '竞价_核心溢价_pct', np.nan), ""
+    def card_ratio(col):
+        ratio = _safe_get(latest, f'{prefix}_全场涨跌比', 0)
+        prev_ratio = _safe_get(prev, f'{prefix}_全场涨跌比', ratio)
+        ratio_delta = ratio - prev_ratio if pd.notnull(prev_ratio) else 0
+        render_metric_with_subcard(
+            col, "📊 全场涨跌比", f"{ratio:.2f}",
+            _safe_get(latest, f'{prefix}_涨跌比_pct', np.nan),
+            f"{ratio_delta:+.2f}", highlight_border=True,
         )
-        
-        yao = _safe_get(latest, '竞价_妖股溢价', 0)
-        render_metric_with_color_and_pct(
-            cols[7], "🎭 妖股溢价", f"{yao:.2f}%",
-            _get_value_color(yao),
-            _safe_get(latest, '竞价_妖股溢价_pct', np.nan), ""
+
+    def card_sh(col):
+        render_metric_with_subcard(
+            col, "🏢 上海涨跌比", f"{_safe_get(latest, f'{prefix}_上海涨跌比', 0):.2f}",
+            None, f"{int(_safe_get(latest, f'{prefix}_上海额_diff', 0)):+}亿",
         )
-    else:
-        # 收盘：核心赚钱、妖股赚钱、核心承接、妖股承接
-        metrics = [
-            ("💰 核心赚钱", '收盘_核心赚钱', '收盘_核心赚钱_pct', cols[6]),
-            ("💎 妖股赚钱", '收盘_妖股赚钱', '收盘_妖股赚钱_pct', cols[7]),
-            ("🔗 核心承接", '收盘_核心承接', '收盘_核心承接_pct', cols[8]),
-            ("🤝 妖股承接", '收盘_妖股承接', '收盘_妖股承接_pct', cols[9]),
-        ]
-        for label, val_key, pct_key, col in metrics:
+
+    def card_cy(col):
+        render_metric_with_subcard(
+            col, "🚀 创业涨跌比", f"{_safe_get(latest, f'{prefix}_创业涨跌比', 0):.2f}",
+            _safe_get(latest, f'{prefix}_创业额百分位', np.nan),
+            f"{int(_safe_get(latest, f'{prefix}_创业额_diff', 0)):+}亿",
+        )
+
+    def card_limit(col):
+        render_combined_metric_card(
+            col, "📈 涨停/跌停",
+            f"{int(_safe_get(latest, f'{prefix}_涨停', 0))}家",
+            f"{int(_safe_get(latest, f'{prefix}_跌停', 0))}家",
+            _safe_get(latest, f'{prefix}_涨停数百分位', np.nan),
+            _safe_get(latest, f'{prefix}_跌停数百分位', np.nan),
+            f"{int(_safe_get(latest, f'{prefix}_涨停_diff', 0)):+d}家",
+            f"{int(_safe_get(latest, f'{prefix}_跌停_diff', 0)):+d}家",
+        )
+
+    def card_strong(col):
+        render_combined_metric_card(
+            col, "💪 强力/极弱",
+            f"{int(_safe_get(latest, f'{prefix}_强力', 0))}家",
+            f"{int(_safe_get(latest, f'{prefix}_极弱', 0))}家",
+            _safe_get(latest, f'{prefix}_强力数百分位', np.nan),
+            _safe_get(latest, f'{prefix}_极弱数百分位', np.nan),
+            f"{int(_safe_get(latest, f'{prefix}_强力_diff', 0)):+d}家",
+            f"{int(_safe_get(latest, f'{prefix}_极弱_diff', 0)):+d}家",
+        )
+
+    def card_colored(label, val_key, pct_key):
+        def _render(col):
             val = _safe_get(latest, val_key, 0)
             render_metric_with_color_and_pct(
-                col, label, f"{val:.2f}%",
-                _get_value_color(val),
-                _safe_get(latest, pct_key, np.nan), ""
+                col, label, f"{val:.2f}%", _get_value_color(val),
+                _safe_get(latest, pct_key, np.nan), "",
             )
+        return _render
+
+    if prefix == '竞价':
+        rows = [
+            [card_total, card_ratio, card_sh, card_cy],
+            [card_limit, card_strong,
+             card_colored("🎯 核心溢价", '竞价_核心溢价', '竞价_核心溢价_pct'),
+             card_colored("🎭 妖股溢价", '竞价_妖股溢价', '竞价_妖股溢价_pct')],
+        ]
+    else:
+        rows = [
+            [card_total, card_ratio, card_sh, card_cy, card_limit],
+            [card_strong,
+             card_colored("💰 核心赚钱", '收盘_核心赚钱', '收盘_核心赚钱_pct'),
+             card_colored("💎 妖股赚钱", '收盘_妖股赚钱', '收盘_妖股赚钱_pct'),
+             card_colored("🔗 核心承接", '收盘_核心承接', '收盘_核心承接_pct'),
+             card_colored("🤝 妖股承接", '收盘_妖股承接', '收盘_妖股承接_pct')],
+        ]
+
+    for row in rows:
+        cols = st.columns(len(row), gap="small")
+        for col, render_fn in zip(cols, row):
+            render_fn(col)
+
+    st.markdown("---")
 
 
 # ==================== 图表渲染 ====================

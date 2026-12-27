@@ -8,3 +8,8 @@ metadata/business_config.json
 analysis_results/limit_up/
 analysis_results/concept/
 analysis_results/market_daily/daily_top15_stocks.csv
+
+# 本地/云端密钥与临时文件
+.streamlit/secrets.toml
+*.part
+.DS_Store

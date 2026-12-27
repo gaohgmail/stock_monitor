@@ -197,13 +197,13 @@ def render_subthemes(target_dt):
         st.markdown(f"#### 🗂️ 大类汇总（主大类 · {window} 日窗口）")
         df_big = _big_table_df(resp.get('bigs') or [], as_of)
         if not df_big.empty:
-            st.dataframe(df_big, hide_index=True, use_container_width=True, column_config={
+            st.dataframe(df_big, hide_index=True, width="stretch", column_config={
                 '占比%': st.column_config.NumberColumn(format="%.1f%%"),
             })
         if resp.get('cross_bigs'):
             st.markdown("##### 横切标签（泛催化 / 主题标签）")
             st.caption("仅作温度读数，不参与主线判定")
-            st.dataframe(_big_table_df(resp['cross_bigs'], as_of), hide_index=True, use_container_width=True,
+            st.dataframe(_big_table_df(resp['cross_bigs'], as_of), hide_index=True, width="stretch",
                          column_config={'占比%': st.column_config.NumberColumn(format="%.1f%%")})
     with col_r:
         st.markdown("#### 🔤 当日涨跌停词频统计")
@@ -214,14 +214,14 @@ def render_subthemes(target_dt):
             up_df, up_empty = _wordfreq_table(wf.get('up_terms') or [], wf.get('up_total'), '#d62728', '当日无涨停')
             st.markdown(f"**涨停原因词频（{wf.get('up_total', 0)} 只）**")
             if up_df is not None:
-                st.dataframe(up_df.head(12), hide_index=True, use_container_width=True, height=240,
+                st.dataframe(up_df.head(12), hide_index=True, width="stretch", height=240,
                              column_config={'占比%': st.column_config.NumberColumn(format="%.1f%%")})
             else:
                 st.caption(up_empty)
             dn_df, dn_empty = _wordfreq_table(wf.get('down_terms') or [], wf.get('down_total'), '#2ca02c', '当日无跌停')
             st.markdown(f"**跌停原因词频（{wf.get('down_total', 0)} 只）**")
             if dn_df is not None:
-                st.dataframe(dn_df.head(12), hide_index=True, use_container_width=True, height=240,
+                st.dataframe(dn_df.head(12), hide_index=True, width="stretch", height=240,
                              column_config={'占比%': st.column_config.NumberColumn(format="%.1f%%")})
             else:
                 st.caption(dn_empty)
@@ -257,11 +257,11 @@ def render_subthemes(target_dt):
             styler = df_ml.style.apply(
                 lambda r: ['background-color:#fff5f5;font-weight:600'] * len(r) if r['判定'] == '主线' else [''] * len(r),
                 axis=1)
-            st.dataframe(styler, hide_index=True, use_container_width=True, column_config={
+            st.dataframe(styler, hide_index=True, width="stretch", column_config={
                 '当日占比%': st.column_config.NumberColumn(format="%.1f%%"),
             })
         except Exception:
-            st.dataframe(df_ml, hide_index=True, use_container_width=True, column_config={
+            st.dataframe(df_ml, hide_index=True, width="stretch", column_config={
                 '当日占比%': st.column_config.NumberColumn(format="%.1f%%"),
             })
 
@@ -289,7 +289,7 @@ def render_subthemes(target_dt):
                 '连板代表（板数,日期）': leaders_txt,
                 f'当日涨停（{today_lbl}）': today_txt,
             })
-        st.dataframe(pd.DataFrame(rows2), hide_index=True, use_container_width=True, column_config={
+        st.dataframe(pd.DataFrame(rows2), hide_index=True, width="stretch", column_config={
             '窗口最高板': st.column_config.NumberColumn(format="%d板"),
             '当日最高板': st.column_config.NumberColumn(format="%d板"),
             '连板代表（板数,日期）': st.column_config.TextColumn(width="large"),

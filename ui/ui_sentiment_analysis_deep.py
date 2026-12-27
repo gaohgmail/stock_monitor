@@ -4,9 +4,8 @@
 """
 import streamlit as st
 import pandas as pd
-import numpy as np
 import plotly.graph_objects as go
-from typing import List, Optional
+from typing import List
 
 
 # ==================== 配置 ====================
@@ -385,7 +384,7 @@ def render_sentiment_analysis_deep():
     # 竞价情绪 vs 昨日收盘情绪（含动态阈值）
     st.markdown("#### 🔄 竞价情绪 vs 昨日收盘情绪（含动态阈值）")
     fig2 = create_bid_evolution_chart_with_threshold(df)
-    st.plotly_chart(fig2, use_container_width=True)
+    st.plotly_chart(fig2, width="stretch")
     
     # 添加分析说明
     if '昨日情绪分' in df.columns and '竞价情绪分' in df.columns:

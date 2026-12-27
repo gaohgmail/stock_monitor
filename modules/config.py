@@ -1,5 +1,4 @@
 from pathlib import Path
-import os
 
 # ==================== 路径配置 ====================
 # 使用相对路径，确保在 GitHub Actions 和 Streamlit Cloud 都能运行

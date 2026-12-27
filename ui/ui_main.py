@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-import streamlit as st
-import pandas as pd
-from datetime import datetime
-
-# ==================== 1. 页面配置 ====================
-st.set_page_config(page_title="Quant V3 复盘系统", layout="wide")
-
-# ==================== 2. 提前导入所有 UI 模块 ====================
+import importlib
 import sys
 from pathlib import Path
+
+import streamlit as st
+
+# ==================== 1. 页面配置 ====================
+st.set_page_config(page_title="Quant V3 复盘系统", layout="wide", initial_sidebar_state="expanded")
+
+# ==================== 2. 导入 UI 模块 ====================
 
 # 添加项目根目录到 Python 路径
 project_root = Path(__file__).parent.parent
@@ -17,30 +17,45 @@ if str(project_root) not in sys.path:
 
 from tools.data_loader import get_trade_dates
 from tools.date_utils import ensure_datetime
-from core.service_layer import market_service, DataStatus
+from core.service_layer import market_service
 from ui.ui_sentiment_v2 import render_sentiment_dashboard
 from ui.ui_sentiment_analysis_deep import render_sentiment_analysis_deep
 from ui.ui_top15gupiao_v2 import render_top15_dashboard
-from ui.ui_zhangting import analyze_zhangting_stats, render_zhangting_dashboard, render_concept_analysis_tables
 from ui.ui_concepts import render_concept_dashboard
 from ui.ui_concept_analysis_deep import render_concept_analysis_deep
 
+# ==================== 3. 通用样式与懒加载 ====================
+GLOBAL_CSS = """<style>
+.block-container { padding-top: 1.4rem; padding-bottom: 2.5rem; }
+[data-testid="stSidebar"] { border-right: 1px solid #e6e9ef; }
+[data-testid="stSidebar"] .stButton > button {
+    justify-content: flex-start; text-align: left; border-radius: 8px;
+    padding: 0.38rem 0.72rem; font-size: 0.92rem;
+}
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+    margin-top: 0.6rem; margin-bottom: 0.1rem; font-size: 11px; letter-spacing: 1px;
+}
+div[data-testid="stMetricValue"] { font-size: 1.55rem; }
+</style>"""
 
-# ==================== 3. 核心加载逻辑 ====================
-def get_sentiment_data(dates_tuple):
-    """获取市场情绪数据（直接调用服务层）"""
-    return market_service.get_market_sentiment(list(dates_tuple))
 
-def get_top15_data(target_date, trend_days=30):
-    """获取 Top15 数据（直接调用服务层）"""
-    return market_service.get_top15_data(target_date, trend_days=trend_days)
+def _render_lazy_page(module_name: str, func_name: str, target_dt, label: str):
+    """路由内懒加载页面模块，导入/初始化失败时给出清晰错误而不是整页崩溃。"""
+    try:
+        mod = importlib.import_module(module_name)
+        getattr(mod, func_name)(target_dt)
+    except Exception as e:  # noqa: BLE001 - 页面级兜底，错误展示给用户
+        st.error(f"{label}页加载失败：{type(e).__name__}: {e}")
+        st.stop()
 
 # ==================== 4. 主程序 ====================
 def main():
-    
+    st.markdown(GLOBAL_CSS, unsafe_allow_html=True)
+
     # --- 侧边栏：全局控制 ---
     with st.sidebar:
         st.title("📊 Quant V3")
+        st.caption("A股复盘工作台 · 数据按需从公开数据仓加载")
         
         # 获取日历数据
         all_dates = get_trade_dates(count=60)
@@ -48,17 +63,12 @@ def main():
             st.error("无法加载交易日历")
             return
 
-        # 初始化 Session State
-        if 'selected_date' not in st.session_state:
-            st.session_state.selected_date = all_dates[-1] # 默认最新
-
-        # --- 侧边栏：日期导航（对齐 + 联动修复版） ---
-        st.markdown("📅 **日期导航**")
-        
-        # 确保 session_state 存在
-        if 'selected_date' not in st.session_state:
+        # 初始化 Session State（日期不在最近交易日窗口时回退到最新）
+        if st.session_state.get('selected_date') not in all_dates:
             st.session_state.selected_date = all_dates[-1]
 
+        # --- 侧边栏：日期导航 ---
+        st.markdown("📅 **日期导航**")
         current_idx = all_dates.index(st.session_state.selected_date)
         
         # 1. 使用 vertical_alignment="center" 解决高度不一问题
@@ -120,7 +130,7 @@ def main():
         for group_label, pages in page_groups:
             st.caption(group_label)
             for label, p_name in pages:
-                if st.button(label, use_container_width=True, key=f"nav_{p_name}",
+                if st.button(label, width="stretch", key=f"nav_{p_name}",
                              type="primary" if st.session_state.current_page == p_name else "secondary"):
                     st.session_state.current_page = p_name
                     st.rerun()
@@ -129,19 +139,14 @@ def main():
         
         # 4. 数据刷新控制
         st.subheader("🔄 数据刷新")
-        if st.button("🧹 清除缓存并刷新", use_container_width=True, type="secondary"):
-            # 清除服务层内存缓存
+        if st.button("🧹 清除缓存并刷新", width="stretch", type="secondary"):
             market_service.clear_memory_cache()
-            print("🧹 服务层内存缓存已清除")
-            # 清除Streamlit数据缓存
             st.cache_data.clear()
-            print("🧹 Streamlit缓存已清除")
-            st.success("缓存已清除，页面将刷新...")
+            st.toast("缓存已清空，正在刷新…")
             st.rerun()
 
-        # 调试：显示缓存状态
         cache_info = market_service.cache.info()
-        st.caption(f"缓存: {cache_info['count']} 项")
+        st.caption(f"本地缓存：{cache_info['count']} 项")
         
         st.markdown("---")
         
@@ -158,7 +163,7 @@ def main():
     if page == "市场情绪":
         valid_dates = [d for d in all_dates if d <= target_dt][-40:]
         with st.spinner("加载趋势中..."):
-            df_trend = get_sentiment_data(tuple(valid_dates))
+            df_trend = market_service.get_market_sentiment(list(valid_dates))
             render_sentiment_dashboard(df_trend)
     
     # 场景 1.5: 情绪深度分析
@@ -199,30 +204,15 @@ def main():
 
     # 场景 3: 涨停分析（升级：融合 v3.8 涨跌停页 + 旧版涨停统计/概念分析）
     elif page == "涨停分析":
-        try:
-            from ui.ui_zhangting import render_limit_analysis
-        except Exception as e:
-            st.error(f"涨停分析页加载失败：{type(e).__name__}: {e}")
-            st.stop()
-        render_limit_analysis(target_dt)
+        _render_lazy_page("ui.ui_zhangting", "render_limit_analysis", target_dt, "涨停分析")
 
     # 场景 3.5: 涨停结构（新页：概览对比 / 连板梯队 / 时间结构 / 封单结构 / 跌停结构）
     elif page == "涨停结构":
-        try:
-            from ui.ui_limit_structure import render_limit_structure
-        except Exception as e:
-            st.error(f"涨停结构页加载失败：{type(e).__name__}: {e}")
-            st.stop()
-        render_limit_structure(target_dt)
+        _render_lazy_page("ui.ui_limit_structure", "render_limit_structure", target_dt, "涨停结构")
 
     # 场景 3.6: 涨停峰谷（新页：涨停原因词频峰谷 / 阶段判定 / 每日最高板 / 峰值复盘）
     elif page == "涨停峰谷":
-        try:
-            from ui.ui_limit_peaks import render_limit_peaks
-        except Exception as e:
-            st.error(f"涨停峰谷页加载失败：{type(e).__name__}: {e}")
-            st.stop()
-        render_limit_peaks(target_dt)
+        _render_lazy_page("ui.ui_limit_peaks", "render_limit_peaks", target_dt, "涨停峰谷")
 
     # 场景 4: 题材共振
     elif page == "题材共振":
@@ -234,12 +224,7 @@ def main():
 
     # 场景 7: 题材结构（新页：v3.8 全市场题材结构与主线判定）
     elif page == "题材结构":
-        try:
-            from ui.ui_subthemes import render_subthemes
-        except Exception as e:
-            st.error(f"题材结构页加载失败：{type(e).__name__}: {e}")
-            st.stop()
-        render_subthemes(target_dt)
+        _render_lazy_page("ui.ui_subthemes", "render_subthemes", target_dt, "题材结构")
 
 if __name__ == "__main__":
     main()

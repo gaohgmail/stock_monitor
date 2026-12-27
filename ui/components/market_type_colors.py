@@ -4,7 +4,7 @@
 用于统一处理缩量/平量/增量市场的颜色标识
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 from dataclasses import dataclass
 import pandas as pd
 
