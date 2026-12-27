@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1e3a8a">
-<link rel="icon" href="data:,">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="A股情绪">
+<meta name="application-name" content="A股情绪看板">
+<meta name="description" content="A股收盘/竞价情绪总表 · 69 列 · 支持安装到桌面/主屏幕与离线查看">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
 <title>A股情绪总表 · 收盘/竞价</title>
 <style>
 :root{
@@ -15,7 +24,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;overflow-x:hidden}
 @supports (overflow:clip){html,body{overflow-x:clip}}   /* clip 不建立滚动容器，否则 position:sticky 顶栏失效 */
-body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;padding-bottom:40px}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;padding-bottom:calc(40px + env(safe-area-inset-bottom))}
 .topbar{position:sticky;top:0;z-index:100;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;box-shadow:0 2px 8px rgba(30,64,175,.25);padding-top:env(safe-area-inset-top)}
 .topbar-in{max-width:1440px;margin:0 auto;padding:9px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .brand{font-size:17px;font-weight:700;letter-spacing:.5px;white-space:nowrap}
@@ -28,6 +37,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .topctl button:hover{background:rgba(255,255,255,.28)}
 .topctl button:active{transform:translateY(1px)}
 .topctl button:disabled{opacity:.35;cursor:default}
+.topctl button.install-btn{background:#fff;color:#1e3a8a;border-color:#fff;font-weight:700}
+.topctl button.install-btn:hover{background:#eff6ff}
+html.standalone .install-btn{display:none!important}
 .tabs{max-width:1440px;margin:0 auto;padding:0 14px;display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tab{flex:0 0 auto;padding:9px 15px;color:rgba(255,255,255,.75);font-size:13px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;user-select:none}
@@ -142,6 +154,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <button id="prevBtn" title="前一交易日（←）" aria-label="前一交易日">◀</button>
       <button id="nextBtn" title="后一交易日（→）" aria-label="后一交易日">▶</button>
       <button id="latestBtn">最新</button>
+      <button id="installBtn" class="install-btn" type="button" title="安装到桌面 / 主屏幕">📲 安装App</button>
     </div>
   </div>
   <div class="tabs" id="tabs">
@@ -618,7 +631,7 @@ function render() {
   renderPct(); renderDetail();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
-  $('#foot').innerHTML = `A股情绪总表 · GitHub Pages 静态只读 · 数据源 data.json（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 数据生成 ${esc(DATA.updated || '--')}`;
+  $('#foot').innerHTML = `A股情绪总表 · GitHub Pages 静态只读 · 可安装到桌面/主屏幕 · 数据源 data.json（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 数据生成 ${esc(DATA.updated || '--')}`;
 }
 function syncDateOptions() {
   const sel = $('#dateSel'), groups = [], map = {};
@@ -674,6 +687,29 @@ function bind() {
   });
 }
 
+/* ===== PWA：安装到桌面/主屏幕 + 离线缓存 ===== */
+const installBtn = $('#installBtn');
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+if (isStandalone()) document.documentElement.classList.add('standalone');
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; });
+if (installBtn) {
+  installBtn.addEventListener('click', async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      try { await deferredPrompt.userChoice; } catch (_) {}
+      deferredPrompt = null;
+      return;
+    }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    alert(ios ? 'iPhone/iPad：点击浏览器底部分享按钮 → “添加到主屏幕”' : '当前浏览器未弹出安装提示时，请在浏览器菜单选择“安装应用”或“添加到主屏幕”。');
+  });
+}
+window.addEventListener('appinstalled', () => { if (installBtn) installBtn.style.display = 'none'; });
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+}
+
 fetch('./data.json' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now())))
   .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
   .then(d => {
@@ -683,6 +719,8 @@ fetch('./data.json' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now()
     GROUPS = buildGroups();
     state.cur = ROWS.length - 1;
     syncDateOptions(); bind(); render(); renderNote();
+    const tabParam = new URLSearchParams(location.search).get('tab');
+    if (tabParam && document.querySelector('#tabs .tab[data-page="' + tabParam + '"]')) showPage(tabParam);
     $('#banUpd').textContent = (d.updated || '--').replace('T', ' ').replace('Z', ' UTC');
     document.title = `A股情绪总表 · ${ROWS[state.cur]['日期']}`;
   })

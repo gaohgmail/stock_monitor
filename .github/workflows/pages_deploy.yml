@@ -8,7 +8,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'docs/index.html'
+      - 'docs/**'
       - 'analysis_results/market_daily/daily_sentiment_trend.csv'
       - '.github/workflows/pages_deploy.yml'
   workflow_dispatch:
@@ -70,10 +70,16 @@ jobs:
           if os.path.isdir(SITE):
               shutil.rmtree(SITE)
           os.makedirs(SITE, exist_ok=True)
-          shutil.copy2('docs/index.html', os.path.join(SITE, 'index.html'))
-          nojekyll = 'docs/.nojekyll'
-          if os.path.exists(nojekyll):
-              shutil.copy2(nojekyll, os.path.join(SITE, '.nojekyll'))
+          # 复制 docs 下全部静态资源（HTML/manifest/sw/icons），data.json 由构建临时生成
+          for name in os.listdir('docs'):
+              if name == 'data.json':
+                  continue
+              src = os.path.join('docs', name)
+              dst = os.path.join(SITE, name)
+              if os.path.isdir(src):
+                  shutil.copytree(src, dst)
+              else:
+                  shutil.copy2(src, dst)
           with io.open(os.path.join(SITE, 'data.json'), 'w', encoding='utf-8', newline='\n') as f:
               json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
               f.write('\n')

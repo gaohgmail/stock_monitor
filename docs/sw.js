@@ -1,0 +1,70 @@
+/* A股情绪看板 PWA Service Worker：网络优先，断网回退最近一次缓存（同源，适配 /stock_monitor/ 子路径） */
+const CACHE = 'stock-monitor-pages-v1-20261227';
+const CORE = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png',
+  './icons/favicon-32.png'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(CORE);
+    try {
+      const r = await fetch('./data.json', { cache: 'no-store' });
+      if (r && r.ok) await cache.put('./data.json', r.clone());
+    } catch (_) {}
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const isData = url.pathname.endsWith('/data.json');
+    const isNav = req.mode === 'navigate';
+    try {
+      const resp = await fetch(req);
+      if (resp && resp.ok) {
+        if (isData) {
+          await cache.put('./data.json', resp.clone());
+        } else if (isNav) {
+          await cache.put('./index.html', resp.clone());
+        } else if (url.pathname.endsWith('/index.html') || url.pathname.endsWith('/manifest.webmanifest') || url.pathname.includes('/icons/')) {
+          await cache.put(req, resp.clone());
+        }
+      }
+      return resp;
+    } catch (_) {
+      if (isData) {
+        const c = await cache.match('./data.json');
+        if (c) return c;
+      }
+      if (isNav) {
+        const c = (await cache.match('./index.html')) || (await cache.match('./'));
+        if (c) return c;
+      }
+      const c = await cache.match(req, { ignoreSearch: true });
+      if (c) return c;
+      return Response.error();
+    }
+  })());
+});
