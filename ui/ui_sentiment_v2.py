@@ -82,124 +82,156 @@ def _process_market_data(df: pd.DataFrame, window: int = 60) -> pd.DataFrame:
     return df
 
 
-# ==================== 图表工厂 ====================
-def _create_volume_sentiment_chart(df: pd.DataFrame, prefix: str) -> go.Figure:
-    """创建 [总额 vs 涨跌比] 组合图"""
-    col_amt = f'{prefix}_总额'
-    col_ratio = f'{prefix}_全场涨跌比'
-    
-    if col_amt not in df.columns or df.empty:
-        return go.Figure()
+# ==================== 图表工厂（对齐 GitHub Pages 情绪看板） ====================
+CHART_COLORS = {
+    'bar_blue': '#2563eb',
+    'bar_red': '#d92020',
+    'bar_green': '#12924a',
+    'line_red': '#d92020',
+    'line_green': '#12924a',
+    'line_purple': '#7c3aed',
+    'bar_soft': '#60a5fa',
+    'grid': '#eef0f4',
+    'sub': '#9ca3af',
+}
+PLOTLY_CONFIG = {
+    'displayModeBar': False,
+    'displaylogo': False,
+    'scrollZoom': False,
+    'responsive': True,
+}
 
-    colors = MarketTypeColors.get_colors_from_df(df, prefix)
-    
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    
-    fig.add_trace(
-        go.Bar(
-            x=df['日期'], y=df[col_amt],
-            name=f"{prefix}总额(亿)",
-            marker_color=colors, opacity=0.7
+
+def _chart_dates(df: pd.DataFrame):
+    return pd.to_datetime(df['日期']).dt.strftime('%Y-%m-%d').tolist()
+
+
+def _style_chart(fig: go.Figure, dates, *, secondary_y: bool = False,
+                 showlegend: bool = False, height: int = 205) -> go.Figure:
+    """统一为 Pages 浅色紧凑风：无工具栏/无缩放、3 个横轴刻度、统一网格与悬浮提示。"""
+    if dates:
+        idxs = sorted(set([0, len(dates) // 2, len(dates) - 1]))
+        tickvals = [dates[i] for i in idxs]
+        ticktext = [dates[i][5:] for i in idxs]
+    else:
+        tickvals, ticktext = [], []
+    fig.update_layout(
+        template='plotly_white',
+        height=height,
+        margin=dict(l=42, r=42 if secondary_y else 12, t=8, b=46 if showlegend else 24),
+        paper_bgcolor='#ffffff',
+        plot_bgcolor='#ffffff',
+        font=dict(size=10, color='#6b7280'),
+        showlegend=showlegend,
+        legend=dict(
+            orientation='h', yanchor='top', y=-0.2, xanchor='center', x=0.5,
+            font=dict(size=9.5, color='#6b7280'),
+            bgcolor='rgba(0,0,0,0)', borderwidth=0,
         ),
-        secondary_y=False
+        hovermode='x unified',
+        dragmode=False,
+        hoverlabel=dict(
+            bgcolor='rgba(255,255,255,.97)', bordercolor='#e2e8f0',
+            font=dict(size=10, color='#374151'),
+        ),
+        xaxis=dict(
+            type='category', tickmode='array', tickvals=tickvals, ticktext=ticktext,
+            showgrid=False, zeroline=False, fixedrange=True,
+            showspikes=True, spikemode='across', spikesnap='cursor',
+            spikethickness=1, spikecolor='#94a3b8', spikedash='dot',
+            tickfont=dict(size=9.5, color=CHART_COLORS['sub']),
+        ),
+        yaxis=dict(
+            showgrid=True, gridcolor=CHART_COLORS['grid'], zeroline=False,
+            fixedrange=True, nticks=4, automargin=True,
+            tickfont=dict(size=9.5, color=CHART_COLORS['sub']),
+        ),
     )
-    
-    if col_ratio in df.columns:
-        fig.add_trace(
-            go.Scatter(
-                x=df['日期'], y=df[col_ratio],
-                name="全场涨跌比",
-                line=dict(color=Config.COLORS['line_blue'], width=2)
-            ),
-            secondary_y=True
+    if secondary_y:
+        fig.update_yaxes(
+            showgrid=False, zeroline=False, fixedrange=True, nticks=4,
+            tickfont=dict(size=9.5, color=CHART_COLORS['bar_soft']),
+            secondary_y=True,
         )
-        
-    fig.add_hline(y=1, line_dash="dot", line_color="gray", secondary_y=True)
-    fig.update_layout(**Config.CHART_LAYOUT)
-    fig.update_yaxes(title_text="成交额 (亿)", secondary_y=False)
-    fig.update_yaxes(title_text="涨跌比", secondary_y=True)
-    
     return fig
 
 
-def _create_limit_chart(df: pd.DataFrame, prefix: str) -> go.Figure:
-    """创建 [涨停 vs 跌停] 堆叠图"""
+def _create_amount_chart(df: pd.DataFrame, prefix: str):
+    """[成交额] 趋势图"""
+    col = f'{prefix}_总额'
+    if df.empty or col not in df.columns:
+        return None
+    x = _chart_dates(df)
+    fig = go.Figure(go.Bar(
+        x=x, y=pd.to_numeric(df[col], errors='coerce'),
+        name='总额(亿)', marker_color=CHART_COLORS['bar_blue'], opacity=0.9,
+        hovertemplate='%{y:.2f}亿<extra></extra>',
+    ))
+    return _style_chart(fig, x, showlegend=False)
+
+
+def _create_ratio_chart(df: pd.DataFrame, prefix: str):
+    """[全场涨跌比] 趋势图：红≥1，绿<1"""
+    col = f'{prefix}_全场涨跌比'
+    if df.empty or col not in df.columns:
+        return None
+    x = _chart_dates(df)
+    vals = pd.to_numeric(df[col], errors='coerce')
+    colors = [CHART_COLORS['bar_red'] if (pd.notna(v) and v >= 1) else CHART_COLORS['bar_green'] for v in vals]
+    fig = go.Figure(go.Bar(
+        x=x, y=vals, name='涨跌比', marker_color=colors,
+        hovertemplate='%{y:.2f}<extra></extra>',
+    ))
+    fig.add_hline(y=1, line_dash='dot', line_color=CHART_COLORS['sub'], line_width=1)
+    return _style_chart(fig, x, showlegend=False)
+
+
+def _create_limit_chart(df: pd.DataFrame, prefix: str):
+    """[涨停 / 跌停] 趋势图（折线）"""
     col_up = f'{prefix}_涨停'
     col_down = f'{prefix}_跌停'
-    
-    if col_up not in df.columns or df.empty:
-        return go.Figure()
-
+    if df.empty or (col_up not in df.columns and col_down not in df.columns):
+        return None
+    x = _chart_dates(df)
     fig = go.Figure()
-    fig.add_trace(go.Bar(
-        x=df['日期'], y=df[col_up],
-        name="涨停数", marker_color=Config.COLORS['bar_red']
-    ))
-    
+    if col_up in df.columns:
+        fig.add_trace(go.Scatter(
+            x=x, y=pd.to_numeric(df[col_up], errors='coerce'),
+            name='涨停', mode='lines',
+            line=dict(color=CHART_COLORS['line_red'], width=2),
+            hovertemplate='%{y:.0f}家<extra></extra>',
+        ))
     if col_down in df.columns:
+        fig.add_trace(go.Scatter(
+            x=x, y=pd.to_numeric(df[col_down], errors='coerce'),
+            name='跌停', mode='lines',
+            line=dict(color=CHART_COLORS['line_green'], width=2),
+            hovertemplate='%{y:.0f}家<extra></extra>',
+        ))
+    return _style_chart(fig, x, showlegend=True)
+
+
+def _create_top15_chart(df: pd.DataFrame, prefix: str):
+    """[前15占比 + 成交额] 叠加副轴趋势图"""
+    col_top = f'{prefix}_前15占比'
+    col_amt = f'{prefix}_总额'
+    if df.empty or col_top not in df.columns:
+        return None
+    x = _chart_dates(df)
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    if col_amt in df.columns:
         fig.add_trace(go.Bar(
-            x=df['日期'], y=df[col_down],
-            name="跌停数", marker_color=Config.COLORS['bar_green']
-        ))
-        
-    fig.update_layout(**Config.CHART_LAYOUT)
-    return fig
-
-
-def _create_strength_chart(df: pd.DataFrame, prefix: str) -> go.Figure:
-    """创建 [强力 vs 极弱] 对比图"""
-    col_strong = f'{prefix}_强力'
-    col_weak = f'{prefix}_极弱'
-    
-    if col_strong not in df.columns or df.empty:
-        return go.Figure()
-        
-    fig = go.Figure()
+            x=x, y=pd.to_numeric(df[col_amt], errors='coerce'),
+            name='成交额(亿·右轴)', marker_color=CHART_COLORS['bar_soft'], opacity=0.28,
+            hovertemplate='%{y:.2f}亿<extra></extra>',
+        ), secondary_y=True)
     fig.add_trace(go.Scatter(
-        x=df['日期'], y=df[col_strong],
-        name="强力股(>7%)",
-        line=dict(color=Config.COLORS['line_red'], width=2),
-        fill='tozeroy'
-    ))
-    
-    if col_weak in df.columns:
-        fig.add_trace(go.Scatter(
-            x=df['日期'], y=df[col_weak],
-            name="极弱股(<-7%)",
-            line=dict(color=Config.COLORS['line_green'], width=2),
-            fill='tozeroy'
-        ))
-        
-    fig.update_layout(**Config.CHART_LAYOUT)
-    return fig
-
-
-def _create_top15_chart(df: pd.DataFrame) -> go.Figure:
-    """创建 [Top15占比] 趋势图"""
-    has_jj = '竞价_前15占比' in df.columns
-    has_sp = '收盘_前15占比' in df.columns
-    
-    if (not has_jj and not has_sp) or df.empty:
-        return go.Figure()
-    
-    fig = go.Figure()
-    
-    if has_jj:
-        fig.add_trace(go.Scatter(
-            x=df['日期'], y=df['竞价_前15占比'],
-            name="竞价前15占比(%)",
-            line=dict(color=Config.COLORS['line_blue'], width=2)
-        ))
-        
-    if has_sp:
-        fig.add_trace(go.Scatter(
-            x=df['日期'], y=df['收盘_前15占比'],
-            name="收盘前15占比(%)",
-            line=dict(color=Config.COLORS['line_orange'], width=2)
-        ))
-        
-    fig.update_layout(**Config.CHART_LAYOUT)
-    return fig
+        x=x, y=pd.to_numeric(df[col_top], errors='coerce'),
+        name='前15占比 %', mode='lines',
+        line=dict(color=CHART_COLORS['line_purple'], width=2),
+        hovertemplate='%{y:.2f}%<extra></extra>',
+    ), secondary_y=False)
+    return _style_chart(fig, x, secondary_y=True, showlegend=True)
 
 
 # ==================== 测试组件 ====================
@@ -345,40 +377,60 @@ def _render_kpi_section(df: pd.DataFrame, prefix: str, title: str, latest: pd.Se
              card_colored("🤝 妖股承接", '收盘_妖股承接', '收盘_妖股承接_pct')],
         ]
 
-    for row in rows:
-        cols = st.columns(len(row), gap="small")
-        for col, render_fn in zip(cols, row):
-            render_fn(col)
+    kpi_key = "kpi_auction" if prefix == "竞价" else "kpi_close"
+    with st.container(key=kpi_key):
+        for row in rows:
+            cols = st.columns(len(row), gap="small")
+            for col, render_fn in zip(cols, row):
+                render_fn(col)
 
     st.markdown("---")
 
 
 # ==================== 图表渲染 ====================
-def _render_trend_charts(df: pd.DataFrame):
-    """渲染趋势分析图表"""
-    st.markdown("##### 📈 趋势分析")
-    
-    tabs = st.tabs(["资金情绪", "涨跌停结构", "强弱结构", "抱团占比"])
-    
-    chart_configs = [
-        ("资金情绪", _create_volume_sentiment_chart, "金额 vs 涨跌比"),
-        ("涨跌停结构", _create_limit_chart, "涨停/跌停"),
-        ("强弱结构", _create_strength_chart, "强力/极弱"),
-    ]
-    
-    for idx, (tab_name, chart_func, desc) in enumerate(chart_configs):
-        with tabs[idx]:
-            c1, c2 = st.columns(2)
-            with c1:
-                st.markdown(f"**竞价：{desc}**")
-                st.plotly_chart(chart_func(df, '竞价'), width='stretch')
-            with c2:
-                st.markdown(f"**收盘：{desc}**")
-                st.plotly_chart(chart_func(df, '收盘'), width='stretch')
+def _plot_chart(fig, key: str):
+    if fig is None:
+        st.caption("暂无数值")
+        return
+    st.plotly_chart(fig, width='stretch', key=key, config=PLOTLY_CONFIG)
 
-    with tabs[3]:
-        st.markdown("**市场集中度：Top15 成交额占比**")
-        st.plotly_chart(_create_top15_chart(df), width='stretch')
+
+def _chart_pair(left_title, left_fig, left_key, right_title, right_fig, right_key):
+    c1, c2 = st.columns(2, gap="small")
+    with c1:
+        st.markdown(f"**{left_title}**")
+        _plot_chart(left_fig, left_key)
+    with c2:
+        st.markdown(f"**{right_title}**")
+        _plot_chart(right_fig, right_key)
+
+
+def _render_trend_charts(df: pd.DataFrame):
+    """趋势分析：同类竞价/收盘成对排列（成交额最前、占比最后），与 Pages 保持一致。"""
+    st.markdown("##### 📈 趋势分析")
+
+    # 1. 成交额：竞价 / 收盘
+    _chart_pair(
+        "竞价总额趋势（亿元）", _create_amount_chart(df, '竞价'), "chart_amt_auc",
+        "收盘总额趋势（亿元）", _create_amount_chart(df, '收盘'), "chart_amt_close",
+    )
+    # 2. 涨跌比：竞价 / 收盘
+    _chart_pair(
+        "竞价涨跌比趋势", _create_ratio_chart(df, '竞价'), "chart_ratio_auc",
+        "收盘涨跌比趋势", _create_ratio_chart(df, '收盘'), "chart_ratio_close",
+    )
+    # 3. 涨停 / 跌停：竞价 / 收盘
+    _chart_pair(
+        "竞价 涨停 / 跌停（家）", _create_limit_chart(df, '竞价'), "chart_limit_auc",
+        "收盘 涨停 / 跌停（家）", _create_limit_chart(df, '收盘'), "chart_limit_close",
+    )
+    # 4. 前15占比 + 成交额（副轴）：竞价 / 收盘
+    _chart_pair(
+        "竞价 前15成交占比（%）+ 成交额（亿元·副轴）",
+        _create_top15_chart(df, '竞价'), "chart_top15_auc",
+        "收盘 前15成交占比（%）+ 成交额（亿元·副轴）",
+        _create_top15_chart(df, '收盘'), "chart_top15_close",
+    )
 
 
 def _render_data_table(df: pd.DataFrame):
@@ -416,7 +468,7 @@ def render_sentiment_dashboard(df: pd.DataFrame, window: int = 60):
     
     # 标题栏
     latest = df.iloc[-1]
-    latest_date = latest['日期']
+    latest_date = pd.to_datetime(latest['日期']).strftime('%Y-%m-%d')
     
     summary_parts = []
     for key, label, unit in [

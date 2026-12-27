@@ -6,7 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 # ==================== 1. 页面配置 ====================
-st.set_page_config(page_title="Quant V3 复盘系统", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="Quant V3 复盘系统", layout="wide", initial_sidebar_state="auto")
 
 # ==================== 2. 导入 UI 模块 ====================
 
@@ -36,6 +36,50 @@ GLOBAL_CSS = """<style>
     margin-top: 0.6rem; margin-bottom: 0.1rem; font-size: 11px; letter-spacing: 1px;
 }
 div[data-testid="stMetricValue"] { font-size: 1.55rem; }
+.js-plotly-plot .modebar { display: none !important; }
+
+@media (max-width: 768px) {
+    [data-testid="stMainBlockContainer"] { padding: 3.9rem 0.65rem 2rem !important; }
+    [data-testid="stMain"] h3 { font-size: 1.15rem !important; line-height: 1.35 !important; margin-bottom: .35rem !important; }
+    [data-testid="stMain"] h5 { font-size: .95rem !important; margin: .55rem 0 .25rem !important; }
+    [data-testid="stMain"] [data-testid="stMarkdownContainer"] p { font-size: 12.5px; line-height: 1.55; }
+    [data-testid="stMain"] [data-testid="stAlertContainer"] { padding: .55rem .65rem !important; font-size: 12px; line-height: 1.5; }
+    [data-testid="stMain"] hr { margin: .5rem 0 !important; }
+    [data-testid="stMain"] [data-testid="stPlotlyChart"] { margin-bottom: 2px; }
+    [data-testid="stMain"] .stPlotlyChart, [data-testid="stMain"] .js-plotly-plot { max-width: 100% !important; }
+    [data-testid="stMain"] .js-plotly-plot { touch-action: pan-y; }
+
+    /* 情绪 KPI 卡片：手机端两列紧凑布局 */
+    .st-key-kpi_auction [data-testid="stHorizontalBlock"],
+    .st-key-kpi_close [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+    }
+    .st-key-kpi_auction [data-testid="stColumn"],
+    .st-key-kpi_close [data-testid="stColumn"] {
+        flex: 0 0 calc(50% - 4px) !important;
+        width: calc(50% - 4px) !important;
+        min-width: 0 !important;
+    }
+    .qm-card { margin-bottom: 0 !important; box-shadow: 0 1px 3px rgba(15,23,42,.08) !important; }
+    .qm-card-content { padding: 7px 8px 4px 8px !important; }
+    .qm-card-label { font-size: 11px !important; }
+    .qm-card-value { font-size: 18px !important; line-height: 1.15; }
+    .qm-card-delta { font-size: 12px !important; margin-top: 2px !important; }
+    .qm-card-pct { font-size: 10px !important; padding: 3px 4px !important; line-height: 1.25; white-space: normal !important; }
+    .qm-card-pctrow > div { font-size: 9px !important; padding: 3px 2px !important; }
+
+    /* 侧边栏日期导航：手机端保持一行 */
+    [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; align-items: center; }
+    [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] [data-testid="stColumn"] {
+        flex: 1 1 0% !important; width: auto !important; min-width: 0 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] [data-testid="stColumn"]:first-child,
+    [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] [data-testid="stColumn"]:last-child {
+        flex: 0 0 40px !important; width: 40px !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] button { padding: .25rem !important; min-width: 0 !important; }
+}
 </style>"""
 
 
@@ -161,7 +205,7 @@ def main():
     
     # 场景 1: 市场情绪
     if page == "市场情绪":
-        valid_dates = [d for d in all_dates if d <= target_dt][-40:]
+        valid_dates = [d for d in all_dates if d <= target_dt][-60:]
         with st.spinner("加载趋势中..."):
             df_trend = market_service.get_market_sentiment(list(valid_dates))
             render_sentiment_dashboard(df_trend)
