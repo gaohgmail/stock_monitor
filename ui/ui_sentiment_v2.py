@@ -487,11 +487,24 @@ def render_sentiment_dashboard(df: pd.DataFrame, window: int = 60):
     if df.empty:
         st.warning("⚠️ 暂无分析数据，请检查数据源。")
         return
-    
-    df = _process_market_data(df, window=window)
-        
+
     if '日期' in df.columns:
         df = df.sort_values('日期')
+
+    range_label = st.radio(
+        "图表区间",
+        ["30日", "60日", "90日", "120日", "全部日期"],
+        index=1,
+        horizontal=True,
+        key="sentiment_range",
+    )
+    if range_label == "全部日期":
+        window = len(df)
+    else:
+        window = int(range_label.replace("日", ""))
+        df = df.tail(window)
+
+    df = _process_market_data(df, window=window)
     
     has_close_data = '收盘_总额' in df.columns and (df['收盘_总额'].iloc[-1] > 0)
     
@@ -512,7 +525,8 @@ def render_sentiment_dashboard(df: pd.DataFrame, window: int = 60):
     
     st.markdown("### 📊 市场情绪 V2 - DNA百分位版")
     st.caption(f"分析日期: {latest_date} ( {' | '.join(summary_parts)} )")
-    st.info("💡 百分位说明：水位>=80%为强势(🔥)，<=20%为冰点(❄️)，跌停/极弱已执行反转计算，竞价20收盘60窗口滚动")
+    window_text = "全部日期" if range_label == "全部日期" else f"{window}日"
+    st.info(f"💡 百分位说明：水位>=80%为强势(🔥)，<=20%为冰点(❄️)，跌停/极弱已执行反转计算，竞价20日 / 收盘{window_text}窗口滚动")
     st.markdown("---")
     
     prev = df.iloc[-2] if len(df) > 1 else latest
