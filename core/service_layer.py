@@ -50,7 +50,6 @@ from tools.config import (
     LIMIT_UP_DIR,
     CONCEPT_DIR,
     DATA_DIR,
-    SENTIMENT_TREND_PATH,
     )
 from tools.data_loader import get_trade_dates
 
@@ -314,24 +313,6 @@ class MarketService:
             date_strs = [ d . strftime ( '%Y-%m-%d' ) for d in date_list ]
             result = full_data [ full_data [ '日期' ]. isin ( date_strs )]. copy ()
             return result
-
-    def get_market_sentiment_history(self, end_date: Optional[datetime] = None) -> pd.DataFrame:
-        """读取已存档的完整情绪总表（按截止日期过滤），不触发历史日期补算。"""
-        if not SENTIMENT_TREND_PATH.exists():
-            return pd.DataFrame()
-        try:
-            df = pd.read_csv(SENTIMENT_TREND_PATH, dtype={'日期': str})
-        except Exception as e:
-            logger.warning(f"⚠️ 读取情绪总表失败: {e}")
-            return pd.DataFrame()
-        if df.empty or '日期' not in df.columns:
-            return df
-        df['日期'] = pd.to_datetime(df['日期'], errors='coerce').dt.strftime('%Y-%m-%d')
-        df = df[df['日期'].notna()]
-        if end_date is not None:
-            end_str = end_date.strftime('%Y-%m-%d') if hasattr(end_date, 'strftime') else str(end_date)[:10]
-            df = df[df['日期'] <= end_str]
-        return df.sort_values('日期').reset_index(drop=True)
 
     def get_limit_up_data(self, date: datetime, stage: Union[str, MarketStage] = MarketStage.CLOSE) -> DataResult:
         """获取涨停数据"""

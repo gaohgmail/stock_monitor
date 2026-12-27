@@ -3,7 +3,6 @@ import importlib
 import sys
 from pathlib import Path
 
-import pandas as pd
 import streamlit as st
 
 # ==================== 1. 页面配置 ====================
@@ -17,7 +16,6 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from tools.data_loader import get_trade_dates
-from tools.config import SENTIMENT_TREND_PATH
 from tools.date_utils import ensure_datetime
 from core.service_layer import market_service
 from ui.ui_sentiment_v2 import render_sentiment_dashboard
@@ -84,21 +82,10 @@ def main():
         st.caption("A股复盘工作台 · 数据按需从公开数据仓加载")
         
         # 获取日历数据
-        all_dates = get_trade_dates(count=1200)
+        all_dates = get_trade_dates(count=60)
         if not all_dates:
             st.error("无法加载交易日历")
             return
-
-        # 只保留已有情绪数据覆盖的交易日，避免误选数据仓之前的日期触发补算/404
-        try:
-            _sent_dates = pd.read_csv(SENTIMENT_TREND_PATH, usecols=['日期'])
-            _first_dt = pd.to_datetime(_sent_dates['日期'], errors='coerce').min()
-            if pd.notna(_first_dt):
-                all_dates = [d for d in all_dates if d >= _first_dt.to_pydatetime()]
-        except Exception:
-            all_dates = all_dates[-120:]
-        if not all_dates:
-            all_dates = get_trade_dates(count=60)
 
         # 初始化 Session State（日期不在最近交易日窗口时回退到最新）
         if st.session_state.get('selected_date') not in all_dates:
@@ -198,9 +185,9 @@ def main():
     
     # 场景 1: 市场情绪
     if page == "市场情绪":
-        valid_dates = [d for d in all_dates if d <= target_dt]
+        valid_dates = [d for d in all_dates if d <= target_dt][-60:]
         with st.spinner("加载趋势中..."):
-            df_trend = market_service.get_market_sentiment_history(target_dt)
+            df_trend = market_service.get_market_sentiment(list(valid_dates))
             render_sentiment_dashboard(df_trend)
     
     # 场景 1.5: 情绪深度分析
