@@ -293,7 +293,28 @@ def render_distribution_chart(df: pd.DataFrame):
 # ==================== KPI渲染 ====================
 def _render_kpi_section(df: pd.DataFrame, prefix: str, title: str, latest: pd.Series, prev: pd.Series):
     """渲染KPI指标区域"""
-    st.markdown(f"##### {title}")
+    index_items = [
+        ('上证', f'{prefix}_上证涨跌幅'),
+        ('深证', f'{prefix}_深证涨跌幅'),
+        ('创业板', f'{prefix}_创业涨跌幅'),
+        ('科创50', f'{prefix}_科创涨跌幅'),
+    ]
+    parts = []
+    for label, key in index_items:
+        val = _safe_get(latest, key, np.nan)
+        if pd.isna(val):
+            continue
+        color = _get_value_color(val)
+        sign = '+' if val > 0 else ''
+        parts.append(f'<span style="color:{color};font-weight:600;">{label} {sign}{val:.2f}%</span>')
+    index_html = ' <span style="color:#9ca3af;">|</span> '.join(parts)
+    if index_html:
+        st.markdown(
+            f'##### {title} <span style="font-size:0.82rem;font-weight:500;margin-left:8px;">{index_html}</span>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(f"##### {title}")
     
     # 列布局：竞价8列，收盘10列
     cols = st.columns([1.2, 1, 1, 1, 1, 1, 0.75, 0.75, 0.75, 0.75]) if prefix == '收盘' else st.columns(8)
