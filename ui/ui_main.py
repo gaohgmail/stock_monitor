@@ -49,6 +49,39 @@ div[data-testid="stMetricValue"] { font-size: 1.55rem; }
     [data-testid="stMain"] .stPlotlyChart, [data-testid="stMain"] .js-plotly-plot { max-width: 100% !important; }
     [data-testid="stMain"] .js-plotly-plot { touch-action: pan-y; }
 
+    /* 情绪 KPI 卡片：手机端两列布局 */
+    .st-key-kpi_auction [data-testid="stHorizontalBlock"],
+    .st-key-kpi_close [data-testid="stHorizontalBlock"] {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        align-items: stretch !important;
+    }
+    .st-key-kpi_auction [data-testid="stColumn"],
+    .st-key-kpi_close [data-testid="stColumn"] {
+        flex: 0 0 calc(50% - 4px) !important;
+        width: calc(50% - 4px) !important;
+        min-width: 0 !important;
+    }
+    .st-key-kpi_auction .qm-card,
+    .st-key-kpi_close .qm-card {
+        margin-bottom: 0 !important;
+        box-shadow: 0 1px 3px rgba(15,23,42,.08) !important;
+    }
+    .st-key-kpi_auction .qm-card-content,
+    .st-key-kpi_close .qm-card-content { padding: 7px 8px 4px 8px !important; }
+    .st-key-kpi_auction .qm-card-label,
+    .st-key-kpi_close .qm-card-label { font-size: 11px !important; }
+    .st-key-kpi_auction .qm-card-value,
+    .st-key-kpi_close .qm-card-value { font-size: 18px !important; line-height: 1.15; }
+    .st-key-kpi_auction .qm-card-delta,
+    .st-key-kpi_close .qm-card-delta { font-size: 12px !important; margin-top: 2px !important; }
+    .st-key-kpi_auction .qm-card-pct,
+    .st-key-kpi_close .qm-card-pct { font-size: 10px !important; padding: 3px 4px !important; line-height: 1.25; white-space: normal !important; }
+    .st-key-kpi_auction .qm-card-pctrow > div,
+    .st-key-kpi_close .qm-card-pctrow > div { font-size: 9px !important; padding: 3px 2px !important; }
+
     /* 侧边栏日期导航：手机端保持一行 */
     [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; align-items: center; }
     [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] [data-testid="stColumn"] {
