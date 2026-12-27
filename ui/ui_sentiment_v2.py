@@ -377,12 +377,10 @@ def _render_kpi_section(df: pd.DataFrame, prefix: str, title: str, latest: pd.Se
              card_colored("🤝 妖股承接", '收盘_妖股承接', '收盘_妖股承接_pct')],
         ]
 
-    kpi_key = "kpi_auction" if prefix == "竞价" else "kpi_close"
-    with st.container(key=kpi_key):
-        for row in rows:
-            cols = st.columns(len(row), gap="small")
-            for col, render_fn in zip(cols, row):
-                render_fn(col)
+    for row in rows:
+        cols = st.columns(len(row), gap="small")
+        for col, render_fn in zip(cols, row):
+            render_fn(col)
 
     st.markdown("---")
 

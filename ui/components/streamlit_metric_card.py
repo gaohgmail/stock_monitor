@@ -93,15 +93,15 @@ def _build_delta_html(delta: Optional[str], mode: str = "inverse") -> str:
     """构建delta显示HTML"""
     if delta:
         color = _get_delta_color(delta, mode)
-        return f'<div class="qm-card-delta" style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};color:{color};white-space:nowrap;">{delta}</div>'
-    return f'<div class="qm-card-delta" style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};white-space:nowrap;">&nbsp;</div>'
+        return f'<div style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};color:{color};white-space:nowrap;">{delta}</div>'
+    return f'<div style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};white-space:nowrap;">&nbsp;</div>'
 
 
 def _build_pct_html(pct_val: Optional[float], font_size: str = CardStyle.FONT_PCT) -> str:
     """构建百分位小卡片HTML"""
     if pct_val is not None and not pd.isna(pct_val):
         bg_color, text_color, sub_text, _ = get_pct_visuals(pct_val)
-        return f'''<div class="qm-card-pct" style="background-color:{bg_color};color:{text_color};padding:4px 12px;font-size:{font_size};font-weight:500;text-align:center;white-space:nowrap;">
+        return f'''<div style="background-color:{bg_color};color:{text_color};padding:4px 12px;font-size:{font_size};font-weight:500;text-align:center;white-space:nowrap;">
 {sub_text}
 </div>'''
     return ""
@@ -137,10 +137,10 @@ def render_metric_with_subcard(
     pct_html = _build_pct_html(pct_val)
     border_style = CardStyle.HIGHLIGHT_BORDER if highlight_border else ""
     
-    html = f'''<div class="qm-card" style="{CardStyle.CARD_BASE}{border_style}">
-<div class="qm-card-content" style="{CardStyle.CONTENT_PAD}">
-<div class="qm-card-label" style="{CardStyle.LABEL_STYLE}">{label}</div>
-<div class="qm-card-value" style="{CardStyle.VALUE_STYLE}">{value}</div>
+    html = f'''<div style="{CardStyle.CARD_BASE}{border_style}">
+<div style="{CardStyle.CONTENT_PAD}">
+<div style="{CardStyle.LABEL_STYLE}">{label}</div>
+<div style="{CardStyle.VALUE_STYLE}">{value}</div>
 {delta_html}
 </div>
 {pct_html}
@@ -161,9 +161,9 @@ def _render_simple_card(
     delta_html = _build_delta_html(delta, delta_color)
     border_style = CardStyle.HIGHLIGHT_BORDER if highlight_border else ""
     
-    html = f'''<div class="qm-card" style="{CardStyle.CARD_BASE}padding:10px 12px;{border_style}">
-<div class="qm-card-label" style="{CardStyle.LABEL_STYLE}">{label}</div>
-<div class="qm-card-value" style="{CardStyle.VALUE_STYLE}">{value}</div>
+    html = f'''<div style="{CardStyle.CARD_BASE}padding:10px 12px;{border_style}">
+<div style="{CardStyle.LABEL_STYLE}">{label}</div>
+<div style="{CardStyle.VALUE_STYLE}">{value}</div>
 {delta_html}
 </div>'''
     
@@ -190,9 +190,9 @@ def render_metric_with_color(
     color = value_color or CardStyle.COLOR_TEXT
     delta_html = _build_delta_html(delta, "inverse")
     
-    html = f'''<div class="qm-card" style="{CardStyle.CARD_BASE}padding:10px 12px;">
-<div class="qm-card-label" style="{CardStyle.LABEL_STYLE}">{label}</div>
-<div class="qm-card-value" style="font-size:{CardStyle.FONT_VALUE};font-weight:bold;color:{color};white-space:nowrap;">{value}</div>
+    html = f'''<div style="{CardStyle.CARD_BASE}padding:10px 12px;">
+<div style="{CardStyle.LABEL_STYLE}">{label}</div>
+<div style="font-size:{CardStyle.FONT_VALUE};font-weight:bold;color:{color};white-space:nowrap;">{value}</div>
 {delta_html}
 </div>'''
     
@@ -226,16 +226,16 @@ def render_metric_with_color_and_pct(
     if delta:
         delta_html = _build_delta_html(delta, "inverse")
     elif sub_label:
-        delta_html = f'<div class="qm-card-delta" style="margin-top:6px;font-size:14px;color:#888;white-space:nowrap;">{sub_label}</div>'
+        delta_html = f'<div style="margin-top:6px;font-size:14px;color:#888;white-space:nowrap;">{sub_label}</div>'
     else:
-        delta_html = f'<div class="qm-card-delta" style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};white-space:nowrap;">&nbsp;</div>'
+        delta_html = f'<div style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};white-space:nowrap;">&nbsp;</div>'
     
     pct_html = _build_pct_html(pct_val)
     
-    html = f'''<div class="qm-card" style="{CardStyle.CARD_BASE}">
-<div class="qm-card-content" style="{CardStyle.CONTENT_PAD}">
-<div class="qm-card-label" style="{CardStyle.LABEL_STYLE}">{label}</div>
-<div class="qm-card-value" style="font-size:{CardStyle.FONT_VALUE};font-weight:bold;color:{color};white-space:nowrap;">{value}</div>
+    html = f'''<div style="{CardStyle.CARD_BASE}">
+<div style="{CardStyle.CONTENT_PAD}">
+<div style="{CardStyle.LABEL_STYLE}">{label}</div>
+<div style="font-size:{CardStyle.FONT_VALUE};font-weight:bold;color:{color};white-space:nowrap;">{value}</div>
 {delta_html}
 </div>
 {pct_html}
@@ -275,16 +275,16 @@ def render_combined_metric_card(
     if delta1 and delta2:
         color1 = _get_delta_color(delta1, "inverse")
         color2 = _get_delta_color(delta2, "inverse")
-        delta_html = f'<div class="qm-card-delta" style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};white-space:nowrap;"><span style="color:{color1};">{delta1}</span><span style="color:#888;">{separator}</span><span style="color:{color2};">{delta2}</span></div>'
+        delta_html = f'<div style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};white-space:nowrap;"><span style="color:{color1};">{delta1}</span><span style="color:#888;">{separator}</span><span style="color:{color2};">{delta2}</span></div>'
     else:
-        delta_html = f'<div class="qm-card-delta" style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};white-space:nowrap;">&nbsp;</div>'
+        delta_html = f'<div style="margin-top:6px;font-size:{CardStyle.FONT_DELTA};white-space:nowrap;">&nbsp;</div>'
     
     # 构建双百分位小卡片
     pct_html = ""
     if pct_val1 is not None and pct_val2 is not None and not pd.isna(pct_val1) and not pd.isna(pct_val2):
         bg1, text1, sub1, _ = get_pct_visuals(pct_val1)
         bg2, text2, sub2, _ = get_pct_visuals(pct_val2)
-        pct_html = f'''<div class="qm-card-pctrow" style="display:flex;width:100%;">
+        pct_html = f'''<div style="display:flex;width:100%;">
 <div style="flex:1 1 0%;background-color:{bg1};color:{text1};padding:4px 4px;font-size:{CardStyle.FONT_PCT_SMALL};font-weight:600;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-right:1px solid rgba(255,255,255,0.3);">{sub1}</div>
 <div style="flex:1 1 0%;background-color:{bg2};color:{text2};padding:4px 4px;font-size:{CardStyle.FONT_PCT_SMALL};font-weight:600;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{sub2}</div>
 </div>'''
@@ -293,10 +293,10 @@ def render_combined_metric_card(
     elif pct_val2 is not None and not pd.isna(pct_val2):
         pct_html = _build_pct_html(pct_val2)
     
-    html = f'''<div class="qm-card" style="{CardStyle.CARD_BASE}">
-<div class="qm-card-content" style="{CardStyle.CONTENT_PAD}">
-<div class="qm-card-label" style="{CardStyle.LABEL_STYLE}">{label}</div>
-<div class="qm-card-value" style="{CardStyle.VALUE_STYLE}">{value_display}</div>
+    html = f'''<div style="{CardStyle.CARD_BASE}">
+<div style="{CardStyle.CONTENT_PAD}">
+<div style="{CardStyle.LABEL_STYLE}">{label}</div>
+<div style="{CardStyle.VALUE_STYLE}">{value_display}</div>
 {delta_html}
 </div>
 {pct_html}
