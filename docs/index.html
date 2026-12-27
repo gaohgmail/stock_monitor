@@ -391,7 +391,7 @@ function renderStructure(mode, sfx) {
   }).join('');
   const heartFields = mode === 'auction'
     ? [['核心溢价', '核心溢价'], ['妖股溢价', '妖股溢价']]
-    : [['核心溢价', '核心溢价'], ['核心赚钱', '核心赚钱'], ['核心承接', '核心承接'], ['妖股溢价', '妖股溢价'], ['妖股赚钱', '妖股赚钱'], ['妖股承接', '妖股承接']];
+    : [['核心赚钱', '核心赚钱'], ['核心承接', '核心承接'], ['妖股赚钱', '妖股赚钱'], ['妖股承接', '妖股承接']];
   const heartHtml = heartFields.map(([label, k]) => {
     const v = row[p + k];
     return `<div class="chip"><div class="k">${label}</div><div class="v ${signCls(v)}">${isNil(v) ? '--' : signedNum(v, 2)}</div></div>`;
