@@ -443,7 +443,7 @@ function drawChart(el, opts) {
   const n = dates.length;
   const calcRange = (list, zero) => {
     let lo = Infinity, hi = -Infinity;
-    list.forEach(s => s.values.forEach(v => { if (!isNil(v)) { const x = Number(v); if (x < lo) lo = x; if (x > hi) hi = x; } }));
+    list.forEach(s => (s.fullValues || s.values).forEach(v => { if (!isNil(v)) { const x = Number(v); if (x < lo) lo = x; if (x > hi) hi = x; } }));
     if (!isFinite(lo)) return { lo: 0, hi: 1 };
     if (zero) lo = Math.min(0, lo);
     if (hi === lo) hi = lo + 1;
@@ -594,24 +594,26 @@ function renderCharts(mode, sfx) {
   const p = mode === 'auction' ? '竞价_' : '收盘_';
   const last = seg[seg.length - 1];
   const amt = seg.map(r => r[p + '总额']);
+  const amtFull = ROWS.map(r => r[p + '总额']);
   $('#h_amt' + sfx).textContent = `近${seg.length}日 · 最新 ${isNil(last[p + '总额']) ? '--' : Number(last[p + '总额']).toFixed(2) + '亿'}`;
-  drawChart($('#ch_amt' + sfx), { dates, zero: true, aria: '成交总额趋势', series: [{ name: '总额(亿)', type: 'bar', color: '#2563eb', values: amt }] });
+  drawChart($('#ch_amt' + sfx), { dates, zero: true, aria: '成交总额趋势', series: [{ name: '总额(亿)', type: 'bar', color: '#2563eb', values: amt, fullValues: amtFull }] });
 
   const ratio = seg.map(r => r[p + '全场涨跌比']);
+  const ratioFull = ROWS.map(r => r[p + '全场涨跌比']);
   $('#h_ratio' + sfx).textContent = `近${seg.length}日 · 最新 ${fmtNum(last[p + '全场涨跌比'])}（红≥1 · 绿<1）`;
   drawChart($('#ch_ratio' + sfx), { dates, zero: true, aria: '涨跌比趋势', guides: [{ v: 1, c: '#9ca3af', t: '1' }],
-    series: [{ name: '涨跌比', type: 'bar', color: '#12924a', colorFn: v => v >= 1 ? '#d92020' : '#12924a', values: ratio }] });
+    series: [{ name: '涨跌比', type: 'bar', color: '#12924a', colorFn: v => v >= 1 ? '#d92020' : '#12924a', values: ratio, fullValues: ratioFull }] });
 
   $('#h_lim' + sfx).textContent = `最新 涨停 ${fmtInt(last[p + '涨停'])} · 跌停 ${fmtInt(last[p + '跌停'])}`;
   drawChart($('#ch_lim' + sfx), { dates, zero: true, aria: '涨跌停趋势', series: [
-    { name: '涨停', type: 'line', color: '#d92020', values: seg.map(r => r[p + '涨停']) },
-    { name: '跌停', type: 'line', color: '#12924a', values: seg.map(r => r[p + '跌停']) }
+    { name: '涨停', type: 'line', color: '#d92020', values: seg.map(r => r[p + '涨停']), fullValues: ROWS.map(r => r[p + '涨停']) },
+    { name: '跌停', type: 'line', color: '#12924a', values: seg.map(r => r[p + '跌停']), fullValues: ROWS.map(r => r[p + '跌停']) }
   ] });
 
   $('#h_top' + sfx).textContent = `最新 ${fmtNum(last[p + '前15占比'])}% · 成交额 ${isNil(last[p + '总额']) ? '--' : Number(last[p + '总额']).toFixed(2) + '亿'}`;
   drawChart($('#ch_top' + sfx), { dates, zero: false, aria: '前15占比与成交额趋势', series: [
-    { name: '前15占比 %', type: 'line', color: '#7c3aed', values: seg.map(r => r[p + '前15占比']) },
-    { name: '成交额(亿·右轴)', type: 'bar', axis: 'right', color: '#60a5fa', opacity: 0.28, values: amt }
+    { name: '前15占比 %', type: 'line', color: '#7c3aed', values: seg.map(r => r[p + '前15占比']), fullValues: ROWS.map(r => r[p + '前15占比']) },
+    { name: '成交额(亿·右轴)', type: 'bar', axis: 'right', color: '#60a5fa', opacity: 0.28, values: amt, fullValues: amtFull }
   ] });
 }
 
