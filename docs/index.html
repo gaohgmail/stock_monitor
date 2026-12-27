@@ -85,7 +85,12 @@ html.standalone .install-btn{display:none!important}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .chart-panel h4{margin:0 0 8px;font-size:12px;color:#374151;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
 .chart-panel h4 .hint{margin-left:auto}
-.chart{width:100%;height:auto;display:block}
+.chart{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
+.chart-tip{position:absolute;display:none;pointer-events:none;z-index:20;min-width:110px;max-width:240px;background:rgba(255,255,255,.97);border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;box-shadow:0 6px 18px rgba(15,23,42,.18);font-size:11px;line-height:1.45;color:#374151;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.chart-tip b{display:block;font-size:11px;color:#111827;margin-bottom:2px;font-variant-numeric:tabular-nums}
+.chart-tip .tip-row{display:flex;justify-content:space-between;gap:14px;white-space:nowrap}
+.chart-tip .tip-row i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}
+.chart-tip .tip-row span:last-child{font-weight:600;font-variant-numeric:tabular-nums}
 .empty{padding:28px 0;text-align:center;color:var(--sub);font-size:12px}
 .legend{display:flex;gap:10px 14px;flex-wrap:wrap;font-size:11px;color:var(--sub);margin-top:6px}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
@@ -420,6 +425,14 @@ function fmtTick(v) {
   if (a >= 10) return v.toFixed(1).replace(/\.0$/, '');
   return v.toFixed(2).replace(/\.?0+$/, '');
 }
+function fmtTipVal(se, v) {
+  if (isNil(v)) return '--';
+  const n = Number(v), name = se.name || '';
+  if (name.indexOf('%') >= 0) return n.toFixed(2) + '%';
+  if (name.indexOf('亿') >= 0) return n.toFixed(2) + '亿';
+  if (name.indexOf('涨停') >= 0 || name.indexOf('跌停') >= 0) return fmtInt(n);
+  return n.toFixed(2);
+}
 function drawChart(el, opts) {
   if (!el) return;
   const dates = opts.dates || [];
@@ -441,11 +454,10 @@ function drawChart(el, opts) {
   const leftRange = calcRange(series.filter(s => s.axis !== 'right'), opts.zero !== false);
   const rightRange = hasRight ? calcRange(series.filter(s => s.axis === 'right'), true) : null;
   const lo = leftRange.lo, hi = leftRange.hi;
-  const X = i => L + (n <= 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
+  const slot = (W - L - R) / Math.max(1, n);
+  const X = i => L + slot * (i + 0.5);
   const YL = v => H - B - (Number(v) - leftRange.lo) / (leftRange.hi - leftRange.lo) * (H - T - B);
   const YR = hasRight ? (v => H - B - (Number(v) - rightRange.lo) / (rightRange.hi - rightRange.lo) * (H - T - B)) : YL;
-  const slot = (W - L - R) / Math.max(1, n);
-  const XC = i => L + slot * (i + 0.5);
   const rightColor = (series.find(s => s.axis === 'right') || {}).color || '#60a5fa';
   let s = '';
   // 网格与左轴刻度
@@ -482,7 +494,7 @@ function drawChart(el, opts) {
         if (isNil(v)) return;
         const num = Number(v), y = Math.min(Y(num), Y(baseVal)), h = Math.max(1, Math.abs(Y(num) - Y(baseVal)));
         const c = se.colorFn ? se.colorFn(num) : se.color;
-        s += `<rect x="${(XC(i) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${c}" opacity="${op}"><title>${dates[i]}：${num.toFixed(2)}</title></rect>`;
+        s += `<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${c}" opacity="${op}"/>`;
       });
     } else {
       let d = '', started = false;
@@ -490,7 +502,7 @@ function drawChart(el, opts) {
       s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
       let last = -1;
       for (let i = n - 1; i >= 0; i--) { if (!isNil(se.values[i])) { last = i; break; } }
-      if (last >= 0) s += `<circle cx="${X(last).toFixed(1)}" cy="${Y(Number(se.values[last])).toFixed(1)}" r="3.2" fill="${se.color}" stroke="#fff" stroke-width="1.5"><title>${dates[last]}：${Number(se.values[last]).toFixed(2)}</title></circle>`;
+      if (last >= 0) s += `<circle cx="${X(last).toFixed(1)}" cy="${Y(Number(se.values[last])).toFixed(1)}" r="3.2" fill="${se.color}" stroke="#fff" stroke-width="1.5"/>`;
     }
   });
   // x 轴日期（首/中/末）
@@ -502,6 +514,78 @@ function drawChart(el, opts) {
   let legend = '';
   if (series.length > 1) legend = '<div class="legend">' + series.map(se => `<span><i style="background:${se.color}"></i>${se.name}</span>`).join('') + '</div>';
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(opts.aria || '趋势图')}">${s}</svg>` + legend;
+  /* ===== 图表交互：十字线 + 数据浮窗 + 点击联动日期 ===== */
+  el.style.position = 'relative';
+  const svg = el.querySelector('svg');
+  if (!svg) return;
+  const tip = document.createElement('div');
+  tip.className = 'chart-tip';
+  el.appendChild(tip);
+  const cross = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  cross.setAttribute('y1', T); cross.setAttribute('y2', H - B);
+  cross.setAttribute('stroke', '#94a3b8'); cross.setAttribute('stroke-width', '1');
+  cross.setAttribute('stroke-dasharray', '3 3'); cross.setAttribute('pointer-events', 'none');
+  cross.style.display = 'none';
+  svg.appendChild(cross);
+  const dots = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  dots.setAttribute('pointer-events', 'none');
+  svg.appendChild(dots);
+  let hoverIdx = -1, downPos = null, suppressClick = false, touchHideTimer = null;
+  const hideTip = () => { cross.style.display = 'none'; dots.innerHTML = ''; tip.style.display = 'none'; };
+  const showTip = (clientX, clientY) => {
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX; pt.y = clientY;
+    const loc = pt.matrixTransform(ctm.inverse());
+    let idx = Math.floor((loc.x - L) / slot);
+    idx = Math.max(0, Math.min(n - 1, idx));
+    hoverIdx = idx;
+    const cx = X(idx);
+    cross.setAttribute('x1', cx.toFixed(1)); cross.setAttribute('x2', cx.toFixed(1));
+    cross.style.display = '';
+    dots.innerHTML = series.filter(se => se.type !== 'bar').map(se => {
+      const v = se.values[idx]; if (isNil(v)) return '';
+      const yy = (se.axis === 'right' ? YR : YL)(Number(v));
+      return `<circle cx="${cx.toFixed(1)}" cy="${yy.toFixed(1)}" r="3.4" fill="${se.color}" stroke="#fff" stroke-width="1.5"/>`;
+    }).join('');
+    tip.innerHTML = `<b>${esc(dates[idx] || '')}</b>` + series.map(se => `<div class="tip-row"><span><i style="background:${se.color}"></i>${esc(se.name)}</span><span>${fmtTipVal(se, se.values[idx])}</span></div>`).join('');
+    tip.style.display = 'block';
+    const er = el.getBoundingClientRect();
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = clientX - er.left + 12;
+    if (left + tw > el.clientWidth - 4) left = clientX - er.left - tw - 12;
+    left = Math.max(4, Math.min(el.clientWidth - tw - 4, left));
+    let top = clientY - er.top - th - 10;
+    if (top < 4) top = clientY - er.top + 14;
+    top = Math.max(4, Math.min(el.clientHeight - th - 4, top));
+    tip.style.left = left + 'px'; tip.style.top = top + 'px';
+  };
+  svg.addEventListener('pointerdown', e => {
+    if (touchHideTimer) { clearTimeout(touchHideTimer); touchHideTimer = null; }
+    downPos = { x: e.clientX, y: e.clientY };
+    suppressClick = false;
+    if (e.pointerType === 'touch') showTip(e.clientX, e.clientY);
+  });
+  svg.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch' && !downPos) return;
+    if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 8) suppressClick = true;
+    showTip(e.clientX, e.clientY);
+  });
+  svg.addEventListener('pointerup', e => {
+    downPos = null;
+    if (e.pointerType === 'touch') {
+      if (suppressClick) hideTip();
+      else touchHideTimer = setTimeout(() => { if (!downPos) hideTip(); }, 1500);
+    }
+  });
+  svg.addEventListener('pointercancel', () => { downPos = null; hideTip(); });
+  svg.addEventListener('pointerleave', () => { if (!downPos) hideTip(); });
+  svg.addEventListener('click', e => {
+    if (suppressClick) { suppressClick = false; return; }
+    if (hoverIdx < 0) showTip(e.clientX, e.clientY);
+    if (hoverIdx >= 0 && dates[hoverIdx]) setDate(dates[hoverIdx]);
+  });
 }
 function renderCharts(mode, sfx) {
   const i = state.cur, span = state.win === 'all' ? ROWS.length : Math.min(state.win, ROWS.length);
