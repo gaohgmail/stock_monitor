@@ -561,7 +561,7 @@ function scrollDetailToSelected() {
 function renderNote() {
   $('#noteBox').innerHTML = `
     <h4>数据来源</h4>
-    <p>本页数据来自仓库 <code>docs/data.json</code>（GitHub 仓 <code>gaohgmail/stock_monitor</code>，由 <code>compute_sentiment</code> 流水线从 <code>dashboard/sentiment.json</code> 同步）：共 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，不联网计算、不写数据。</p>
+    <p>本页数据来自构建时生成的 <code>data.json</code>（由 GitHub Actions 从情绪总表生成并随 Pages artifact 部署，不提交进 Git 仓库）：共 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，不联网计算、不写数据。</p>
     <h4>总表 69 列结构</h4>
     <ul>
       <li><b>日期</b>：1 列</li>
@@ -618,7 +618,7 @@ function render() {
   renderPct(); renderDetail();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
-  $('#foot').innerHTML = `A股情绪总表 · GitHub Pages 静态只读 · 数据源 docs/data.json（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 数据生成 ${esc(DATA.updated || '--')}`;
+  $('#foot').innerHTML = `A股情绪总表 · GitHub Pages 静态只读 · 数据源 data.json（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 数据生成 ${esc(DATA.updated || '--')}`;
 }
 function syncDateOptions() {
   const sel = $('#dateSel'), groups = [], map = {};

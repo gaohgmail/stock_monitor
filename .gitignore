@@ -13,3 +13,5 @@ analysis_results/market_daily/daily_top15_stocks.csv
 .streamlit/secrets.toml
 *.part
 .DS_Store
+# 2026-12-27: Pages 数据改由 Actions artifact 构建时生成，不再提交
+docs/data.json

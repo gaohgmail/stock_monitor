@@ -132,10 +132,20 @@ def load_concept_data(trade_date: datetime) -> pd.DataFrame:
     返回:
         DataFrame 包含 [股票代码, 所属概念, 所属行业] 列
     """
-    if not CONCEPT_PATH.exists():
+    # 2026-12-27: 所属概念.csv 改为只存 HF，优先从 HF 拉最新副本（失败回退仓库旧副本）
+    concept_path = CONCEPT_PATH
+    try:
+        from tools.hf_sync import ensure_concept
+        fetched = ensure_concept()
+        if fetched is not None:
+            concept_path = fetched
+    except Exception as e:
+        logger.warning(f"⚠️ 从 HF 获取所属概念失败，回退本地文件: {e}")
+
+    if not concept_path.exists():
         return pd.DataFrame(columns=[COL.CODE, COL.CONCEPT, COL.INDUSTRY])
     
-    df = safe_read_csv(CONCEPT_PATH)
+    df = safe_read_csv(concept_path)
     if df.empty:
         return df
     

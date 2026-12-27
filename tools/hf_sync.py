@@ -6,6 +6,8 @@ Streamlit 端按需数据层：数据仓已迁到 HuggingFace 公开数据集
 `GAOH17/stock-monitor-data`（仓库里不再带 data/）。这里在读取本地
 `data/raw/*.csv`、`data/同花顺所属概念更新/**` 时，若本地没有就从
 HF 匿名拉取并落盘缓存，保证 ui/ui_main.py 在干净环境也能跑。
+2026-12-27 起 `metadata/所属概念.csv` 也不再每日提交 GitHub，改为只存 HF，
+Streamlit 首次读取时从 HF 拉最新版到 `data/metadata/所属概念.csv`（失败回退仓库旧副本）。
 
 - 只读公开仓，匿名即可（如配置了 HF_TOKEN 会自动带上提升限额）。
 - 仅处理 data/ 下的相对路径；仓库自带的 metadata / analysis_results 不受影响。
@@ -161,6 +163,35 @@ def ensure_raw_glob(pattern: str) -> list:
             if Path(base).match(pattern):
                 names.add(base)
     return sorted(names)
+
+
+_concept_cache = {'checked': False, 'path': None}
+
+
+def ensure_concept():
+    """返回最新「所属概念」文件路径。
+
+    2026-12-27: 该文件每日更新量约 1.4MB，曾占 GitHub 仓库 95% 体积；现改为
+    由 Actions 推到 HF 的 `metadata/所属概念.csv`，Streamlit 每个进程首次调用
+    时拉一份到 `data/metadata/所属概念.csv`（不污染 Git 工作区）；拉取失败则
+    依次回退本地缓存、仓库自带旧副本。返回 None 表示均不可用。
+    """
+    if _concept_cache['checked']:
+        return _concept_cache['path']
+    cache = DATA_ROOT / 'metadata' / '所属概念.csv'
+    rel = 'metadata/所属概念.csv'
+    url = f'{HF_ENDPOINT}/datasets/{HF_DATASET}/resolve/main/{urllib.parse.quote(rel, safe="/")}?download=true'
+    if _fetch_to_file(url, cache, timeout=45, retries=1) and cache.exists() and cache.stat().st_size > 0:
+        path = cache
+    elif cache.exists() and cache.stat().st_size > 0:
+        path = cache
+    else:
+        fallback = PROJECT_ROOT / 'metadata' / '所属概念.csv'
+        path = fallback if fallback.exists() and fallback.stat().st_size > 0 else None
+        if path is None:
+            logger.warning('[hf_sync] 所属概念数据不可用：HF 拉取失败且本地无旧副本')
+    _concept_cache.update(checked=True, path=path)
+    return path
 
 
 def DATA_DIR_EXISTS() -> bool:

@@ -72,7 +72,7 @@ jobs:
               item['date'] = item.pop('日期')
               series.append(item)
           doc = {
-              'updated': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
+              'updated': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
               'days': len(series), 'latest': series[-1] if series else {}, 'series': series,
           }
           import os
@@ -81,18 +81,15 @@ jobs:
               json.dump(doc, f, ensure_ascii=False, separators=(',',':'))
               f.write('\n')
           print('dashboard json:', doc['days'], 'days, latest', doc['latest'].get('date'))
-          # 2026-12-26: GitHub Pages 静态页（docs/）读 docs/data.json，与 dashboard/sentiment.json 保持同步
-          os.makedirs('docs', exist_ok=True)
-          with io.open('docs/data.json','w',encoding='utf-8',newline='\n') as f:
-              json.dump(doc, f, ensure_ascii=False, separators=(',',':'))
-              f.write('\n')
+          # 2026-12-27: 不再写/提交 docs/data.json；GitHub Pages 改为 Actions artifact 部署时
+          # 由 pages_deploy.yml 在 runner 里生成 data.json（数据不进 Git 仓库）。
           PY
 
       - name: Commit result
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add analysis_results/market_daily/daily_sentiment_trend.csv dashboard/sentiment.json docs/data.json
+          git add analysis_results/market_daily/daily_sentiment_trend.csv dashboard/sentiment.json
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
@@ -101,7 +98,7 @@ jobs:
           if python - <<'PY'
           import json, subprocess, sys
           changed = subprocess.run(['git','-c','core.quotepath=false','diff','--cached','--name-only'],capture_output=True,text=True).stdout.split()
-          json_files = ['dashboard/sentiment.json', 'docs/data.json']   # docs/data.json = Pages 静态页数据源
+          json_files = ['dashboard/sentiment.json']   # 2026-12-27: docs/data.json 已移出 Git，改由 Pages artifact 构建时生成
           if not changed or any(c not in json_files for c in changed):
               sys.exit(1)
           for f in changed:

@@ -57,6 +57,13 @@ jobs:
         # 执行你指定的路径脚本
         run: python update_concepts_daily.py
 
+      # 2026-12-27: 所属概念.csv 不再每日提交 GitHub（历史提交曾占仓库约 95% 体积），
+      # 把它放进 HF 数据仓 metadata/ 下随数据一起推送，Streamlit 按需从 HF 拉取。
+      - name: Stage concept CSV into HF data repo
+        run: |
+          mkdir -p data/metadata
+          cp metadata/所属概念.csv data/metadata/所属概念.csv
+
       - name: Push concept data to HF data repo
         run: |
           set -e
@@ -75,23 +82,25 @@ jobs:
             git pull --rebase --autostash || true
           done
 
-      - name: Commit metadata/所属概念.csv to GitHub
-        run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git add metadata/所属概念.csv
-          if git diff --cached --quiet; then
-            echo "No change in metadata/所属概念.csv"
-            exit 0
-          fi
-          git commit -m "Auto-update concepts: $(date +'%Y-%m-%d %H:%M:%S')"
-          for i in 1 2 3; do
-            if git push; then break; fi
-            echo "push rejected, retry $i"
-            git pull --rebase --autostash || true
-          done
-
-          # --- 新增：发送钉钉通知步骤 ---
+      # 2026-12-27 停用：所属概念.csv 每日提交 GitHub 会让仓库持续膨胀（该文件曾占 95%）；
+      # 已改由上面 Step 推到 HF 数据仓 metadata/所属概念.csv，原步骤保留注释备查。
+#       - name: Commit metadata/所属概念.csv to GitHub
+#         run: |
+#           git config --local user.email "github-actions[bot]@users.noreply.github.com"
+#           git config --local user.name "github-actions[bot]"
+#           git add metadata/所属概念.csv
+#           if git diff --cached --quiet; then
+#             echo "No change in metadata/所属概念.csv"
+#             exit 0
+#           fi
+#           git commit -m "Auto-update concepts: $(date +'%Y-%m-%d %H:%M:%S')"
+#           for i in 1 2 3; do
+#             if git push; then break; fi
+#             echo "push rejected, retry $i"
+#             git pull --rebase --autostash || true
+#           done
+# 
+#           # --- 新增：发送钉钉通知步骤 ---
       - name: DingTalk Notification
         if: always() 
         run: |

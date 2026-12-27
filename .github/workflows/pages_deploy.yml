@@ -1,0 +1,100 @@
+name: Deploy GitHub Pages (artifact, data built at deploy time)
+
+# 2026-12-27: GitHub Pages 改为 Actions artifact 部署：
+# - 仓库里只保留 docs/index.html，不再提交 docs/data.json；
+# - 部署时在 runner 里从情绪总表生成 _site/data.json，随 artifact 上传，
+#   页面与数据同源（github.io），不依赖国内直连 HuggingFace，也不增加 Git 数据量。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/index.html'
+      - 'analysis_results/market_daily/daily_sentiment_trend.csv'
+      - '.github/workflows/pages_deploy.yml'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [pages_deploy]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+
+      - name: Build _site (index.html + data.json, no Git commit)
+        run: |
+          python - <<'PY'
+          import csv, io, json, datetime, os, shutil
+          SRC = 'analysis_results/market_daily/daily_sentiment_trend.csv'
+          SITE = '_site'
+          KEEP = 60
+          def num(s):
+              if s is None or not s.strip():
+                  return None
+              try:
+                  v = float(s)
+                  return int(v) if v == int(v) else round(v, 4)
+              except ValueError:
+                  return None
+          with io.open(SRC, 'r', encoding='utf-8-sig', newline='') as f:
+              rows = list(csv.DictReader(f))
+          rows = [r for r in rows if (r.get('收盘_全场涨跌比') or '').strip()][-KEEP:]
+          series = []
+          for r in rows:
+              item = {}
+              for k, v in r.items():
+                  item[k] = v if k == '日期' else num(v)
+              item['date'] = item.pop('日期')
+              series.append(item)
+          doc = {
+              'updated': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+              'days': len(series),
+              'latest': series[-1] if series else {},
+              'series': series,
+          }
+          if os.path.isdir(SITE):
+              shutil.rmtree(SITE)
+          os.makedirs(SITE, exist_ok=True)
+          shutil.copy2('docs/index.html', os.path.join(SITE, 'index.html'))
+          nojekyll = 'docs/.nojekyll'
+          if os.path.exists(nojekyll):
+              shutil.copy2(nojekyll, os.path.join(SITE, '.nojekyll'))
+          with io.open(os.path.join(SITE, 'data.json'), 'w', encoding='utf-8', newline='\n') as f:
+              json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
+              f.write('\n')
+          print('pages site built:', doc['days'], 'days, latest', doc['latest'].get('date'))
+          PY
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
