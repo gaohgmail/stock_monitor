@@ -199,10 +199,10 @@ def _generate_close_logic(df: pd.DataFrame, days_yest: pd.Series = None) -> pd.D
     # 4. 优先级判断条件
     conditions = [
         (df['pct_chg'] >= 33),               # 1. 新股
-        is_limit_down,                       # 2. 今日跌停
-        is_limit_up & (df['days'] >= 2),     # 3. 连板
-        is_limit_up & (df['days'] == 1),     # 4. 首板
-        is_duanban & is_limit_down,          # 5. 跌停断板
+        is_duanban & is_limit_down,          # 2. 跌停断板（需先于今日跌停，否则永不命中）
+        is_limit_down,                       # 3. 今日跌停
+        is_limit_up & (df['days'] >= 2),     # 4. 连板
+        is_limit_up & (df['days'] == 1),     # 5. 首板
         is_duanban,                          # 6. 断板
         is_zhaban,                           # 7. 炸板
         (df['pct_chg'] >= 5),                # 8. 大涨
@@ -213,10 +213,10 @@ def _generate_close_logic(df: pd.DataFrame, days_yest: pd.Series = None) -> pd.D
 
     choices = [
         '新股上市',
+        '跌停断板',
         '今日跌停',
         lianban_tags,
         shouban_tags,
-        '跌停断板',
         duanban_tags,
         zhaban_tags,
         dazhang_tags,
