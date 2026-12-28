@@ -18,12 +18,23 @@ from tools.date_utils import ensure_datetime
 COL.CONSECUTIVE_LIMIT_UP_DAYS = "连续涨停天数"
 COL.STRUCTURE_TAG = "结构标签"
 
+# 收盘端「突发爆量/一般放量」的最低成交额（元）：1亿。
+# 大市值个股的量能判断另做逻辑，不混用这个门槛。
+CLOSE_MIN_AMOUNT = 1e8
+
+# 竞价端最低成交额（元）：100万；但昨日竞价额按 99万（9.9e5）保底，
+# 因此「突发放量」ratio>=3 时实际最低今日竞价额约 297万，「一般放量」约 198万。
+AUCTION_MIN_AMOUNT = 1e6
+
 # ==================== 向量化计算辅助函数 ====================
 
 def _get_volume_level_vectorized(ratio: pd.Series, amt: pd.Series) -> pd.Series:
     """
     【向量化】获取量能级别
     优先级：绝对金额判断 > 倍数判断
+
+    说明：无量/微量金额门槛主要服务于连板、炸板、大涨/大跌等情绪股标签前缀；
+    竞价与收盘共用该分级，但收盘端「突发爆量/一般放量」另设 1亿成交额门槛。
     """
     conditions = [
         (amt < 1e6),           # 无量 < 100万
@@ -94,7 +105,9 @@ def _prepare_base_data(df_today: pd.DataFrame,
     
     df['amt_now'] = pd.to_numeric(df[amt_col], errors='coerce').fillna(0)
     
-    # 修正昨日金额，避免除零错误 (最小100万)
+    # 修正昨日金额，避免极低成交量个股导致 ratio 爆炸或除零：
+    # 昨日金额不足 99万（9.9e5）时按 99万保底，因此竞价「突发放量」实际最低今日竞价额
+    # 约为 3*99万=297万，「一般放量」约为 2*99万=198万，并非分支里名义的 100万。
     df['amt_prev'] = df['amt_prev'].where(df['amt_prev'] >= 1e6, 9.9e5)
     
     # 4. 核心指标计算
@@ -141,8 +154,8 @@ def _generate_auction_logic(df: pd.DataFrame) -> pd.DataFrame:
         (df['is_yest_zhaban']),                          # 5. 昨日炸板
         (df['is_yest_big_up']),                          # 6. 昨日大涨
         (df['is_yest_big_down']),                        # 7. 昨日大跌
-        (df['ratio'] >= 3.0) & (df['amt_now'] >= 1e6),   # 8. 突发放量
-        (df['ratio'] >= 2.0) & (df['amt_now'] >= 1e6)    # 9. 一般放量
+        (df['ratio'] >= 3.0) & (df['amt_now'] >= AUCTION_MIN_AMOUNT),   # 8. 突发放量（名义100万，受99万保底实际约297万起）
+        (df['ratio'] >= 2.0) & (df['amt_now'] >= AUCTION_MIN_AMOUNT)    # 9. 一般放量（名义100万，实际约198万起）
     ]
 
     choices = [
@@ -207,8 +220,8 @@ def _generate_close_logic(df: pd.DataFrame, days_yest: pd.Series = None) -> pd.D
         is_zhaban,                           # 7. 炸板
         (df['pct_chg'] >= 5),                # 8. 大涨
         (df['pct_chg'] <= -5),               # 9. 大跌
-        (df['ratio'] >= 3.0) & (df['amt_now'] >= 1e6), # 10. 突发爆量
-        (df['ratio'] >= 2.0) & (df['amt_now'] >= 1e6)  # 11. 一般放量
+        (df['ratio'] >= 3.0) & (df['amt_now'] >= CLOSE_MIN_AMOUNT), # 10. 突发爆量（收盘成交额>=1亿）
+        (df['ratio'] >= 2.0) & (df['amt_now'] >= CLOSE_MIN_AMOUNT)  # 11. 一般放量（收盘成交额>=1亿）
     ]
 
     choices = [
