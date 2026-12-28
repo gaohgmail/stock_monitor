@@ -148,6 +148,7 @@ def _generate_auction_logic(df: pd.DataFrame) -> pd.DataFrame:
     - 一字板不单独打标签，涨停分支仍按现有量能+板数输出。
     - 突发放量/一般放量：ratio>=3 / ratio>=2，且今日竞价额>=100万；
       受 99 万保底影响，实际最低约 297 万（约300万起）/ 198 万起。
+      一般放量保留 200 万以下的区间，用于抓题材首板，不提高门槛。
     """
     # 1. 计算辅助指标
     open_price = pd.to_numeric(df[COL.STD_PRICE], errors='coerce').fillna(0)
@@ -171,7 +172,7 @@ def _generate_auction_logic(df: pd.DataFrame) -> pd.DataFrame:
         (df['is_yest_big_up']),                          # 6. 昨日大涨
         (df['is_yest_big_down']),                        # 7. 昨日大跌
         (df['ratio'] >= 3.0) & (df['amt_now'] >= AUCTION_MIN_AMOUNT),   # 8. 突发放量（名义100万，受99万保底实际约297万/300万起）
-        (df['ratio'] >= 2.0) & (df['amt_now'] >= AUCTION_MIN_AMOUNT)    # 9. 一般放量（2倍=倍量，名义100万，实际约198万起）
+        (df['ratio'] >= 2.0) & (df['amt_now'] >= AUCTION_MIN_AMOUNT)    # 9. 一般放量（2倍=倍量，名义100万，实际约198万起；200万以下保留用于抓题材首板）
     ]
 
     choices = [
