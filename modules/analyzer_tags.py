@@ -132,6 +132,22 @@ def _prepare_base_data(df_today: pd.DataFrame,
 def _generate_auction_logic(df: pd.DataFrame) -> pd.DataFrame:
     """
     【竞价阶段】标签生成逻辑
+
+    口径（2026-12-28 注释定稿）：
+    - 竞价标签 = 昨日身位 + 今日竞价变化：
+      days 为昨日连续涨停天数；open_type 为今日竞价价相对昨日最高/最低价
+      （高于昨高=高开，低于昨低=低开，其余=平开，不是相对昨收）；
+      ratio = 今日竞价额 / 昨日竞价额（昨日不足 99 万按 99 万保底，
+      防止极低成交量个股的倍数爆炸或除零）。
+    - 昨日首板（days==1）统一输出「昨日首板」，不拼量能/开盘；首板后竞价
+      通常爆量，若以后专门做 1进2 再单独展开，不放进基础标签。
+    - 连板（days>=2）只输出「量能+天数+板」，不拼高开/低开；连板强弱主要看
+      情绪、题材、市场和梯队，不靠开盘高低。
+    - 竞价跌停不进入结构标签，由 `{date}_竞价涨跌停` 表单独存照；本标签体系
+      研究主攻方向，不在这里生成「竞价跌停」标签。
+    - 一字板不单独打标签，涨停分支仍按现有量能+板数输出。
+    - 突发放量/一般放量：ratio>=3 / ratio>=2，且今日竞价额>=100万；
+      受 99 万保底影响，实际最低约 297 万（约300万起）/ 198 万起。
     """
     # 1. 计算辅助指标
     open_price = pd.to_numeric(df[COL.STD_PRICE], errors='coerce').fillna(0)
@@ -149,13 +165,13 @@ def _generate_auction_logic(df: pd.DataFrame) -> pd.DataFrame:
     conditions = [
         (df['pct_chg'] >= 33),                           # 1. 新股
         (df['is_yest_limit_down']),                      # 2. 昨日跌停
-        (df['days'] >= 2),                               # 3. 连板
-        (df['days'] == 1),                               # 4. 昨日首板
+        (df['days'] >= 2),                               # 3. 连板（不拼高低开，连板看情绪/题材/市场/梯队）
+        (df['days'] == 1),                               # 4. 昨日首板（不拼量能/开盘；1进2专题另算）
         (df['is_yest_zhaban']),                          # 5. 昨日炸板
         (df['is_yest_big_up']),                          # 6. 昨日大涨
         (df['is_yest_big_down']),                        # 7. 昨日大跌
-        (df['ratio'] >= 3.0) & (df['amt_now'] >= AUCTION_MIN_AMOUNT),   # 8. 突发放量（名义100万，受99万保底实际约297万起）
-        (df['ratio'] >= 2.0) & (df['amt_now'] >= AUCTION_MIN_AMOUNT)    # 9. 一般放量（名义100万，实际约198万起）
+        (df['ratio'] >= 3.0) & (df['amt_now'] >= AUCTION_MIN_AMOUNT),   # 8. 突发放量（名义100万，受99万保底实际约297万/300万起）
+        (df['ratio'] >= 2.0) & (df['amt_now'] >= AUCTION_MIN_AMOUNT)    # 9. 一般放量（2倍=倍量，名义100万，实际约198万起）
     ]
 
     choices = [
@@ -177,6 +193,13 @@ def _generate_auction_logic(df: pd.DataFrame) -> pd.DataFrame:
 def _generate_close_logic(df: pd.DataFrame, days_yest: pd.Series = None) -> pd.DataFrame:
     """
     【收盘阶段】标签生成逻辑
+
+    口径（2026-12-28 注释定稿）：
+    - 先按状态/价格优先级输出：新股 → 跌停断板 → 今日跌停 → 连板 → 首板
+      → 断板 → 炸板 → 大涨 → 大跌；剩余普通股才进入放量分支。
+    - 「突发爆量/一般放量」要求收盘成交额>=1亿（CLOSE_MIN_AMOUNT）；
+      低成交额股票保留状态标签，不做 1亿过滤。
+    - 一字板不单独打标签，走涨停分支（早于放量分支），不受 1亿门槛影响。
     """
     # 1. 计算辅助指标
     vol_level = _get_volume_level_vectorized(df['ratio'], df['amt_now'])
@@ -287,7 +310,9 @@ def build_auction_tags(today_date: datetime, prev_date: datetime) -> pd.DataFram
     # 使用工具函数判断涨停（价格接近涨停价且涨跌幅>9%）
     output['is_limit_up'] = calculate_limit_up_numpy(prices, limit_ups, chgs)
     
-    # 跌停判定：价格接近跌停价
+    # 跌停判定：价格接近跌停价。
+    # 仅作为 is_limit_down 布尔标记供题材统计使用；竞价跌停明细由 `{date}_竞价涨跌停` 单独存照，
+    # 不在结构标签里生成「竞价跌停」文本（本标签体系主攻方向）。
     output['is_limit_down'] = (prices > 0) & (np.abs(prices - limit_downs) < 0.01) & (chgs < -9.0)
     output['is_lianban'] = (output['连续涨停天数'] >= 2) & output['is_limit_up']
     output['is_shouban'] = (output['连续涨停天数'] == 1) & output['is_limit_up']
