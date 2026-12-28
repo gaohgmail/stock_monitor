@@ -53,7 +53,8 @@ jobs:
                   return None
           with io.open(SRC, 'r', encoding='utf-8-sig', newline='') as f:
               rows = list(csv.DictReader(f))
-          rows = [r for r in rows if (r.get('收盘_全场涨跌比') or '').strip()][-KEEP:]
+          # 2026-12-28: 竞价先出、收盘未计算时也保留当日行（收盘字段为空由页面显示 --）
+          rows = [r for r in rows if ((r.get('收盘_全场涨跌比') or '').strip() or (r.get('竞价_全场涨跌比') or '').strip())][-KEEP:]
           series = []
           for r in rows:
               item = {}

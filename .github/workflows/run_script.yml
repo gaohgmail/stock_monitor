@@ -84,6 +84,10 @@ jobs:
           if echo "$CHANGED" | grep -q '_收盘行情.csv'; then
             echo "CLOSE_UPDATED=1" >> "$GITHUB_ENV"
           fi
+          # 2026-12-28: 竞价行情更新也要触发 compute_sentiment，让 Pages 当日先出竞价行（收盘列显示 --）
+          if echo "$CHANGED" | grep -q '_竞价行情.csv'; then
+            echo "AUCTION_UPDATED=1" >> "$GITHUB_ENV"
+          fi
           git commit -m "Auto-update stock data: $(TZ=Asia/Shanghai date +'%F %H:%M:%S')"
           for i in 1 2 3; do
             if git push; then break; fi
@@ -107,8 +111,8 @@ jobs:
             git pull --rebase --autostash || true
           done
 
-      - name: Trigger Compute Sentiment (only when close data updated)
-        if: env.CLOSE_UPDATED == '1'
+      - name: Trigger Compute Sentiment (when auction or close data updated)
+        if: env.CLOSE_UPDATED == '1' || env.AUCTION_UPDATED == '1'
         run: |
           curl -sS -X POST \
             -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
