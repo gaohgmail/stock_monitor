@@ -180,6 +180,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   </div>
   <div class="tabs" id="tabs">
     <div class="tab on" data-page="p1">总览</div>
+    <div class="tab" data-page="p5">情绪分</div>
     <div class="tab" data-page="p2">情绪分位</div>
     <div class="tab" data-page="p3">明细</div>
     <div class="tab" data-page="p4">口径说明</div>
@@ -229,6 +230,16 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <div class="panel chart-panel"><h4>竞价 前15成交占比（%）+ 成交额（亿元·副轴）<span class="hint" id="h_top2"></span></h4><div id="ch_top2"></div></div>
       <div class="panel chart-panel"><h4>收盘 前15成交占比（%）+ 成交额（亿元·副轴）<span class="hint" id="h_top1"></span></h4><div id="ch_top1"></div></div>
     </div>
+  </div>
+
+  <!-- ===== 情绪分 ===== -->
+  <div class="page" id="p5">
+    <div class="sec">情绪分 <span class="tag hot" id="sentScoreDate"></span><span class="tag">Streamlit 情绪深度分析同口径 · 10 日滚动百分位 · 0–100</span></div>
+    <div class="panel chart-panel" style="margin-bottom:12px">
+      <h4>收盘 / 竞价情绪分趋势<span class="hint" id="h_sent"></span></h4>
+      <div id="ch_sent"></div>
+    </div>
+    <div class="note" id="sentNote"></div>
   </div>
 
   <!-- ===== 情绪分位 ===== -->
@@ -282,6 +293,17 @@ const WIN = 30;               // 窗口分位 / 趋势图窗口（交易日数�
 const isNil = v => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
 const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 let ROWS = [], ORIG_COLS = [], DATA = {};
+const SENT_COLS = ['全场涨跌比', '强力', '极弱', '涨停', '跌停', '核心赚钱'];
+const SENT_REVERSE = ['极弱', '跌停'];
+const SENT_WINDOW = 10;
+const SENT_ZONES = [
+  { lo: 0, hi: 20, color: '#2ca02c', label: '冰点' },
+  { lo: 20, hi: 40, color: '#98df8a', label: '偏冷' },
+  { lo: 40, hi: 60, color: '#ffbb78', label: '中性' },
+  { lo: 60, hi: 80, color: '#ff9896', label: '偏暖' },
+  { lo: 80, hi: 100, color: '#d62728', label: '过热' }
+];
+let SENTIMENT = null;
 const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '', win: 30 };   // win: 趋势图窗口（30/60/90/120/'all'）
 
 function fmtNum(v, d = 2) { return isNil(v) ? '--' : Number(v).toFixed(d); }
@@ -433,6 +455,7 @@ function fmtTipVal(se, v) {
   if (name.indexOf('%') >= 0) return n.toFixed(2) + '%';
   if (name.indexOf('亿') >= 0) return n.toFixed(2) + '亿';
   if (name.indexOf('涨停') >= 0 || name.indexOf('跌停') >= 0) return fmtInt(n);
+  if (name.indexOf('情绪分') >= 0) return n.toFixed(1);
   return n.toFixed(2);
 }
 function drawChart(el, opts) {
@@ -453,7 +476,7 @@ function drawChart(el, opts) {
     if (zero) hi = hi + span * 0.06; else { lo -= span * 0.08; hi += span * 0.08; }
     return { lo, hi };
   };
-  const leftRange = calcRange(series.filter(s => s.axis !== 'right'), opts.zero !== false);
+  const leftRange = opts.fixedRange || calcRange(series.filter(s => s.axis !== 'right'), opts.zero !== false);
   const rightRange = hasRight ? calcRange(series.filter(s => s.axis === 'right'), true) : null;
   const lo = leftRange.lo, hi = leftRange.hi;
   const slot = (W - L - R) / Math.max(1, n);
@@ -462,6 +485,12 @@ function drawChart(el, opts) {
   const YR = hasRight ? (v => H - B - (Number(v) - rightRange.lo) / (rightRange.hi - rightRange.lo) * (H - T - B)) : YL;
   const rightColor = (series.find(s => s.axis === 'right') || {}).color || '#60a5fa';
   let s = '';
+  // 情绪分区背景（可选）
+  (opts.bands || []).forEach(b => {
+    const y0 = YL(b.hi), y1 = YL(b.lo);
+    s += `<rect x="${L}" y="${y0.toFixed(1)}" width="${W - L - R}" height="${Math.max(1, y1 - y0).toFixed(1)}" fill="${b.color}" opacity="${b.opacity != null ? b.opacity : 0.12}"/>`;
+    s += `<text x="${W - R - 4}" y="${((y0 + y1) / 2 + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="${b.color}">${esc(b.label || '')}</text>`;
+  });
   // 网格与左轴刻度
   for (let k = 0; k <= 3; k++) {
     const val = leftRange.lo + (leftRange.hi - leftRange.lo) * k / 3, y = YL(val);
@@ -501,7 +530,7 @@ function drawChart(el, opts) {
     } else {
       let d = '', started = false;
       se.values.forEach((v, i) => { if (isNil(v)) { started = false; return; } d += `${started ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(Number(v)).toFixed(1)} `; started = true; });
-      s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${se.dash ? ` stroke-dasharray="${se.dash}"` : ''}/>`;
       let last = -1;
       for (let i = n - 1; i >= 0; i--) { if (!isNil(se.values[i])) { last = i; break; } }
       if (last >= 0) s += `<circle cx="${X(last).toFixed(1)}" cy="${Y(Number(se.values[last])).toFixed(1)}" r="3.2" fill="${se.color}" stroke="#fff" stroke-width="1.5"/>`;
@@ -617,6 +646,71 @@ function renderCharts(mode, sfx) {
     { name: '前15占比 %', type: 'line', color: '#7c3aed', values: seg.map(r => r[p + '前15占比']), fullValues: ROWS.map(r => r[p + '前15占比']) },
     { name: '成交额(亿·右轴)', type: 'bar', axis: 'right', color: '#60a5fa', opacity: 0.28, values: amt, fullValues: amtFull }
   ] });
+}
+
+/* ===== 情绪分（Streamlit 情绪深度分析同口径） ===== */
+function calcSentimentScores() {
+  // 与 ui/ui_sentiment_analysis_deep.py 的 calc_sentiment_score 一致：
+  // 各指标先做近 10 日滚动百分位（极弱/跌停反向），再对可用指标取均值。
+  // 收盘 6 项（总表齐全）；竞价 5 项（总表无 竞价_核心赚钱，Streamlit 同样自动跳过）。
+  const res = { close: [], auction: [] };
+  const modes = [
+    { key: 'close', prefix: '收盘_' },
+    { key: 'auction', prefix: '竞价_' }
+  ];
+  modes.forEach(({ key, prefix }) => {
+    const cols = SENT_COLS.map(c => prefix + c).filter(c => ROWS.some(r => !isNil(r[c])));
+    const pctMap = {};
+    cols.forEach(col => {
+      const isRev = SENT_REVERSE.some(x => col.includes(x));
+      pctMap[col] = ROWS.map((r, i) => {
+        if (isNil(r[col])) return null;
+        const arr = [];
+        for (let k = Math.max(0, i - SENT_WINDOW + 1); k <= i; k++) {
+          const v = ROWS[k][col];
+          if (!isNil(v)) arr.push(Number(v));
+        }
+        if (!arr.length) return null;
+        const pct = arr.filter(x => x <= Number(r[col])).length / arr.length * 100;
+        return isRev ? 100 - pct : pct;
+      });
+    });
+    res[key] = ROWS.map((r, i) => {
+      const vals = cols.map(c => pctMap[c][i]).filter(v => v != null);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    });
+  });
+  return res;
+}
+function sentZone(v) {
+  if (isNil(v)) return '--';
+  if (v <= 20) return '冰点';
+  if (v <= 40) return '偏冷';
+  if (v <= 60) return '中性';
+  if (v <= 80) return '偏暖';
+  return '过热';
+}
+function renderSentiment() {
+  if (!SENTIMENT) SENTIMENT = calcSentimentScores();
+  const row = ROWS[state.cur], i = state.cur;
+  const cs = SENTIMENT.close[i], as = SENTIMENT.auction[i];
+  $('#sentScoreDate').textContent = row['日期'];
+  $('#h_sent').textContent = `收盘 ${isNil(cs) ? '--' : cs.toFixed(1) + '（' + sentZone(cs) + '）'} · 竞价 ${isNil(as) ? '--' : as.toFixed(1) + '（' + sentZone(as) + '）'}`;
+  drawChart($('#ch_sent'), {
+    dates: ROWS.map(r => r['日期']),
+    fixedRange: { lo: 0, hi: 100 },
+    zero: false,
+    bands: SENT_ZONES,
+    aria: '收盘与竞价情绪综合分趋势',
+    series: [
+      { name: '收盘情绪分', type: 'line', color: '#1f77b4', values: SENTIMENT.close, fullValues: SENTIMENT.close },
+      { name: '竞价情绪分', type: 'line', color: '#ff7f0e', dash: '5 4', values: SENTIMENT.auction, fullValues: SENTIMENT.auction }
+    ]
+  });
+  $('#sentNote').innerHTML = `<h4>计算口径</h4>
+    <p>与 Streamlit「情绪深度分析」同一算法：<code>收盘情绪分</code>取 ${SENT_COLS.map(c => '收盘_' + c).join(' / ')}；<code>竞价情绪分</code>取总表可用的 5 项（总表没有 <code>竞价_核心赚钱</code>，自动跳过）。</p>
+    <p>每项先算当前值在近 10 个交易日（含当日）中的百分位，<b>极弱、跌停</b>为反向指标（100 − 百分位），再对可用指标取均值，范围 0–100。分区：0–20 冰点、20–40 偏冷、40–60 中性、60–80 偏暖、80–100 过热。</p>
+    <p>本页数据为情绪总表最近 ${ROWS.length} 个交易日；切换顶部日期或点击图中日期均可联动。</p>`;
 }
 
 /* ===== 情绪分位 ===== */
@@ -742,14 +836,15 @@ function renderNote() {
     <h4>使用提示</h4>
     <ul>
       <li>“明细”默认展示全部列，可按竞价 / 收盘 / 心法 / 跨日 / 说明分组，输入日期关键字筛选；手机上表头横向滑动，首列日期固定。</li>
-      <li>本页不含“情绪分”（情绪分引自 CNB 主看板的配套分表）；卡片分位为本页实时按原始列算出的窗口分位。</li>
+      <li>“情绪分”页与 Streamlit「情绪深度分析」同口径，直接由总表原始列实时计算（总表本身不存情绪分列）：收盘 6 项指标、竞价 5 项指标（总表无竞价_核心赚钱），各做近 10 日滚动百分位（极弱/跌停反向）后取均值；卡片分位为本页实时按原始列算出的窗口分位。</li>
     </ul>`;
 }
 
 /* ===== 页面控制 ===== */
 function updateBanner() {
   let t = '总览 · 收盘 + 竞价';
-  if (state.page === 'p2') t = '情绪分位 · ' + (state.pctMode === 'auction' ? '竞价' : '收盘');
+  if (state.page === 'p5') t = '情绪分 · 收盘 + 竞价';
+  else if (state.page === 'p2') t = '情绪分位 · ' + (state.pctMode === 'auction' ? '竞价' : '收盘');
   else if (state.page === 'p3') t = '全字段明细 · 69 列总表';
   else if (state.page === 'p4') t = '口径说明';
   $('#banTitle').textContent = t;
@@ -768,7 +863,7 @@ function render() {
   syncWinSeg();
   renderCards('close', '1'); renderStructure('close', '1'); renderCharts('close', '1');
   renderCards('auction', '2'); renderStructure('auction', '2'); renderCharts('auction', '2');
-  renderPct(); renderDetail();
+  renderSentiment(); renderPct(); renderDetail();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
   const fprev = $('#fPrevBtn'), fnext = $('#fNextBtn');
