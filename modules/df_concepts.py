@@ -66,6 +66,21 @@ def _calculate_increment(
 # 概念标签处理函数
 # =============================================================================
 
+def _filter_new_stocks(df_stocks: pd.DataFrame) -> pd.DataFrame:
+    """
+    题材统计剔除新股（2026-12-28）：
+    - 股票简称以 N / C 开头（上市首日 / 注册制前 5 日）；
+    - 或当日涨跌幅 >= 33%（与结构标签「新股上市」口径一致）。
+    新股涨跌幅无常规限制，计入题材平均涨幅会严重拉高/扭曲题材排序。
+    """
+    if df_stocks.empty:
+        return df_stocks
+    name = df_stocks[COL.NAME].astype(str).str.strip()
+    pct = pd.to_numeric(df_stocks[COL.PCT_CHG], errors='coerce').fillna(0)
+    is_new = name.str.upper().str.startswith(('N', 'C')) | (pct >= 33)
+    return df_stocks[~is_new].copy()
+
+
 def _prepare_concept_tags(df_stocks: pd.DataFrame) -> pd.DataFrame:
     """
     准备概念标签（概念+行业）
@@ -319,7 +334,10 @@ def get_concepts_data(
     
     # 8. 合并个股与概念
     df_stocks = df_today.merge(df_concepts_map, on=COL.CODE, how='left')
-    
+
+    # 8.5 剔除新股：N/C 开头或涨幅>=33%，避免新股极端涨幅扭曲题材平均涨幅
+    df_stocks = _filter_new_stocks(df_stocks)
+
     # 9. 准备概念标签
     df_stocks = _prepare_concept_tags(df_stocks)
     
