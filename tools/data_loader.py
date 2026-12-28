@@ -63,7 +63,7 @@ def get_trade_dates(count: int = 30) -> List[datetime]:
 
 # ==================== 3. 市场数据读取 (Core Reader) ====================
 
-@cached_data(ttl_seconds=CACHE_TTL['daily'])
+@cached_data(ttl_seconds=CACHE_TTL['short'])
 def read_market_data(
     trade_date: datetime, 
     data_type: str,

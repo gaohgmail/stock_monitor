@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 import pandas as pd
 import numpy as np
 from typing import Dict, List, Optional, Tuple
-from datetime import datetime
+from datetime import datetime, time, timezone, timedelta
 
 from tools.config import (
     DATA_DIR, 
@@ -383,21 +383,38 @@ def get_sentiment_trend_report(date_list: List[datetime]) -> pd.DataFrame:
     date_strs = [d.strftime('%Y-%m-%d') for d in date_list]
     
     # 检查新增日期
+    now_bj = datetime.now(timezone.utc) + timedelta(hours=8)
+    meta_cols = {'V3原来源', '质量标记', '数据版本', '跨日基准'}
+    close_cols = [c for c in old_df.columns if c.startswith('收盘_')]
     for d, d_str in zip(date_list, date_strs):
         if d_str not in processed_dates:
             needed_dates.append(d)
         else:
-            # 简单的完整性检查：如果缓存里没有新加的指标（比如核心溢价），也重算
             cached_rows = old_df[old_df['日期'] == d_str]
-            if not cached_rows.empty:
-                # 检查是否包含关键的新指标列，如果没有，说明是旧缓存，需要更新
-                if '收盘_核心赚钱' not in cached_rows.columns: 
+            if cached_rows.empty:
+                continue
+            row0 = cached_rows.iloc[0]
+            # 完整度检查（2026-12-28 修复）：
+            # 1) 竞价总额缺失 => 必须重算；
+            # 2) 当天 15:05 前只有竞价半行属于正常状态，不能因收盘列为空而每次刷新都重算；
+            # 3) 历史日期或收盘后仍缺收盘数据 => 重算补收盘。
+            auction_total_missing = pd.isna(row0.get('竞价_总额'))
+            close_all_na = all(pd.isna(row0.get(c)) for c in close_cols) if close_cols else True
+            today_partial = (
+                d.date() == now_bj.date()
+                and now_bj.time() < time(15, 5)
+                and close_all_na
+                and not auction_total_missing
+            )
+            if auction_total_missing:
+                needed_dates.append(d)
+            elif today_partial:
+                pass
+            else:
+                if '收盘_核心赚钱' not in old_df.columns:
                     needed_dates.append(d)
                 else:
-                    # 检查数据是否有效（2026-12-26：忽略说明列/字符串列，69 列总表里 跨日基准/质量标记 等允许为空）
-                    meta_cols = {'V3原来源', '质量标记', '数据版本', '跨日基准'}
-                    row0 = cached_rows.iloc[0]
-                    vals = [v for c, v in row0.items() if c not in meta_cols]
+                    vals = [v for c, v in row0.items() if c not in meta_cols and c != '_raw_date']
                     if np.any(pd.isna(vals)):
                         needed_dates.append(d)
             

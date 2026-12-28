@@ -285,16 +285,15 @@ class MarketService:
             """获取市场情绪数据 (增加容错校验)"""
             if not date_list : return pd . DataFrame ()
             
-            cache_key = "sentiment_full_data"
-            full_data = self . cache . get ( cache_key )
-            
-            if full_data is None :
-                try :
-                    full_data = get_sentiment_trend_report ( date_list )
-                except Exception as e :
-                    print ( f"⚠️ 加载情绪数据失败: { e } " )
-                    full_data = pd . DataFrame ()
-                self . cache . set ( cache_key , full_data )
+            # 2026-12-28: 不再使用进程级常驻缓存 sentiment_full_data。
+            # 原实现只缓存首次请求的 60 天切片，且永不失效：Streamlit 在 9:25 竞价
+            # 或 15:00 收盘数据到达后仍会一直返回开页时的旧表（甚至切回更早日期时缺行）。
+            # 这里每次从磁盘 CSV 增量读取，新增日期会按需从 HF 计算，开销很小。
+            try :
+                full_data = get_sentiment_trend_report ( date_list )
+            except Exception as e :
+                print ( f"⚠️ 加载情绪数据失败: { e } " )
+                full_data = pd . DataFrame ()
     
             # --- 增加以下容错逻辑 ---
             if full_data is None or full_data.empty:

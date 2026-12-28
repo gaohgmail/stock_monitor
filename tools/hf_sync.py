@@ -34,7 +34,8 @@ HF_ENDPOINT = (os.environ.get('HF_ENDPOINT') or 'https://huggingface.co').rstrip
 _ALLOWED_PREFIXES = ('raw/', '同花顺所属概念更新/', '情绪总表历史版本/')
 
 _lock = threading.Lock()
-_negative = set()          # 确认远端不存在的相对路径
+_negative = {}             # 远端暂不存在的相对路径 -> 过期时间戳（允许盘中稍后重试）
+_NEGATIVE_TTL = 60         # 404/失败只缓存 60 秒，避免盘中文件刚生成却被永久拉黑
 _siblings_cache = {'ts': 0.0, 'files': None}
 _SIBLINGS_TTL = 600        # 远端文件清单缓存 10 分钟
 
@@ -97,6 +98,16 @@ def _fetch_to_file(url: str, dest: Path, timeout: int = 30, retries: int = 2) ->
     return False
 
 
+def _is_negative(rel: str) -> bool:
+    exp = _negative.get(rel)
+    if exp is None:
+        return False
+    if time.time() < exp:
+        return True
+    _negative.pop(rel, None)
+    return False
+
+
 def ensure(local_path) -> bool:
     """确保 data/ 下某文件在本地存在（缺则从 HF 公开仓下载）。返回最终是否存在。"""
     p = Path(local_path)
@@ -105,18 +116,19 @@ def ensure(local_path) -> bool:
     rel = _rel(p)
     if not rel or not rel.startswith(_ALLOWED_PREFIXES):
         return p.exists()
-    if rel in _negative:
+    if _is_negative(rel):
         return p.exists()
     with _lock:
         if p.exists() and p.stat().st_size > 0:
             return True
-        if rel in _negative:
+        if _is_negative(rel):
             return p.exists()
         url = f'{HF_ENDPOINT}/datasets/{HF_DATASET}/resolve/main/{urllib.parse.quote(rel, safe="/")}'
         ok = _fetch_to_file(url, p)
         if not ok:
-            _negative.add(rel)
+            _negative[rel] = time.time() + _NEGATIVE_TTL
         else:
+            _negative.pop(rel, None)
             logger.debug(f'[hf_sync] 已从 HF 拉取 {rel}')
         return ok
 
