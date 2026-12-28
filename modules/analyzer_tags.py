@@ -363,9 +363,19 @@ def build_merged_tags(today_date: datetime, prev_date: datetime) -> pd.DataFrame
     df_auction = build_auction_tags(today_date, prev_date)
     df_close = build_close_tags(today_date, prev_date)
     
-    if df_auction.empty:
+    if df_auction.empty and df_close.empty:
         return pd.DataFrame()
-        
+
+    # 2026-12-28: 竞价缺失、收盘存在时保留收盘标签（--.收盘标签），不再整表丢弃
+    if df_auction.empty:
+        df_close = df_close.copy()
+        df_close['竞价标签'] = '--'
+        df_close['合并标签'] = df_close['收盘标签'].apply(
+            lambda x: '--' if x == '--' else f"--.{x}"
+        )
+        df_close['竞价涨幅'] = None
+        return df_close[['股票代码', '股票简称', '竞价标签', '收盘标签', '合并标签', '竞价涨幅', '收盘涨幅']]
+
     # 如果收盘尚未出数据，仅返回竞价
     if df_close.empty:
         df_auction['收盘标签'] = '--'
@@ -416,9 +426,11 @@ def get_tags_for_concepts(today_date: datetime,
     外部调用入口：为概念分析提供标签数据
     """
     from tools.date_utils import get_date_context
-    
+    from tools.data_loader import get_trade_dates
+
     if prev_date is None:
-        date_ctx = get_date_context(today_date)
+        # 2026-12-28 修复：get_date_context 需要交易日列表，不能直接传单个 datetime
+        date_ctx = get_date_context([d.date() for d in get_trade_dates(count=400)], today_date)
         prev_date = date_ctx['yesterday_datetime']
     
     tag_map = {
