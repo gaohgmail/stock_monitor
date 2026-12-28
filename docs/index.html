@@ -208,10 +208,12 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
 
   <!-- ===== 总览（收盘 + 竞价 同页） ===== -->
   <div class="page on" id="p1">
-    <div class="sec">收盘核心指标 <span class="tag hot" id="sec1Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
-    <div class="grid" id="g1"></div>
-    <div class="sec">盘面结构与情绪锚 <span class="tag">收盘</span></div>
-    <div class="panel" id="struct1"></div>
+    <div id="closeOverview">
+      <div class="sec">收盘核心指标 <span class="tag hot" id="sec1Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
+      <div class="grid" id="g1"></div>
+      <div class="sec">盘面结构与情绪锚 <span class="tag">收盘</span></div>
+      <div class="panel" id="struct1"></div>
+    </div>
     <div class="sec">竞价核心指标 <span class="tag hot" id="sec2Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
     <div class="grid" id="g2"></div>
     <div class="sec">盘面结构与情绪锚 <span class="tag">竞价</span></div>
@@ -754,6 +756,9 @@ function updateBanner() {
 }
 function render() {
   const row = ROWS[state.cur], dt = row['日期'];
+  // 当日只有竞价、收盘尚未计算时，隐藏收盘卡片区块；趋势图保持显示（2026-12-28）
+  const hasClose = !isNil(row['收盘_总额']) || !isNil(row['收盘_全场涨跌比']);
+  $('#closeOverview').style.display = hasClose ? '' : 'none';
   $('#dateSel').value = dt;
   $('#banDate').textContent = dt;
   $('#banRange').textContent = ROWS[0]['日期'] + ' ~ ' + ROWS[ROWS.length - 1]['日期'] + '（' + ROWS.length + '日）';
