@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: compute-sentiment
@@ -121,6 +122,16 @@ jobs:
             echo "push rejected, retry $i"
             git pull --rebase --autostash || true
           done
+
+      - name: Trigger Pages deploy
+        if: success()
+        run: |
+          # GITHUB_TOKEN 的 push 不会触发其他 workflow，需显式 dispatch pages_deploy（2026-12-28）
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/gaohgmail/stock_monitor/actions/workflows/pages_deploy.yml/dispatches \
+            -d '{"ref":"main"}'
 
       - name: DingTalk notify on failure
         if: failure()
