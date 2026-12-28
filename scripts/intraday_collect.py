@@ -8,8 +8,9 @@
 当天时间表（一次触发，从触发时刻起按下面时刻表跑到 15:00 收盘；已过的阶段自动跳过）
   09:14:00            抓第一帧（标签 "09:14"）
   09:15–09:24 每分钟   每分钟 :00.35 抓一帧（标签 "09:15" … "09:24"）
-  09:24:25–09:25:00   腾讯 / 新浪 轮流连续抓（秒级标签 "09:24:25" "09:24:28" …），09:25:00 停
-                      （全市场一帧 2~4 秒，35 秒内大约能抓 8~15 帧；做不到严格 1 秒 1 帧全市场）
+  09:25:10             抓一帧全市场集合竞价最终撮合结果（腾讯；09:25 后、09:30 前只抓这一次）
+                      （2026-12-28 取消原 09:24:25–09:25:00 腾讯/新浪轮流秒级段：间隔 2~3 秒、
+                       新浪帧现价/成交额多为 0，且漏掉 09:25 最终撮合结果）
   09:30–11:30 每分钟   每分钟 :00.35 抓一帧（腾讯）
   11:30–13:00         午休不抓
   13:00–15:00 每分钟   每分钟 :00.35 抓一帧（腾讯）
@@ -434,8 +435,58 @@ def minute_phase(rec, day, h1, m1, h2, m2):
     rec.upload()
 
 
+def _chunk_auction_stats(chunk):
+    """统计 09:25 帧行数与成交额>0 的股票数（用于判断数据源是否已刷新）。"""
+    rows = 0
+    amt_nz = 0
+    for ln in (chunk or "").splitlines():
+        parts = ln.split(",")
+        if len(parts) < 5:
+            continue
+        rows += 1
+        try:
+            if float(parts[4] or 0) > 0:
+                amt_nz += 1
+        except ValueError:
+            pass
+    return rows, amt_nz
+
+
+def auction_result_phase(rec, day):
+    """09:25:10 抓一帧全市场集合竞价最终撮合结果（腾讯）；异常时 10 秒后重试，09:29:40 前停止。"""
+    if beijing_now() >= at(day, 9, 30, 0):
+        print("[auction] 已过 09:30，跳过 09:25 竞价结果采集", flush=True)
+        return
+    target = at(day, 9, 25, 10)
+    if beijing_now() < target:
+        print("[wait] 等到 09:25:10 抓集合竞价最终撮合结果…", flush=True)
+        sleep_until(target)
+    block = block_of("09:25")
+    for attempt in range(4):
+        if beijing_now() >= at(day, 9, 29, 40):
+            print("[auction] 已接近 09:30，停止重试", flush=True)
+            break
+        if rec.has("09:25"):
+            chunk = rec.blocks.get(block, {}).get("09:25", "")
+        else:
+            ok = rec.record("09:25", "tencent", allow_upload=False)
+            chunk = rec.blocks.get(block, {}).get("09:25", "") if ok else ""
+        rows, amt_nz = _chunk_auction_stats(chunk)
+        if rows >= 4000 and amt_nz >= 1000:
+            print(f"[auction] 09:25 竞价结果校验通过：行数={rows} 成交额>0={amt_nz}", flush=True)
+            break
+        print(f"[auction] 09:25 数据可能未刷新（行数={rows} 成交额>0={amt_nz}），10s 后重试", flush=True)
+        if block in rec.blocks:
+            rec.blocks[block].pop("09:25", None)
+        if attempt == 3:
+            break
+        sleep_until(min(beijing_now() + dt.timedelta(seconds=10), at(day, 9, 29, 50)))
+    rec.upload()
+
+
 def burst_phase(rec, day):
-    """09:24:25–09:25:00：腾讯 / 新浪 轮流连续抓（秒级标签）；09:25:00 停"""
+    """09:24:25–09:25:00：腾讯 / 新浪 轮流连续抓（秒级标签）；09:25:00 停。
+    2026-12-28 起停用（调用处已注释），保留函数备查。"""
     start = at(day, 9, 24, 25)
     end = at(day, 9, 25, 0)
     now = beijing_now()
@@ -473,8 +524,10 @@ def run_session(day):
         rec.record("09:14", "tencent")
     # 2) 09:15–09:24 每分钟
     minute_phase(rec, day, 9, 15, 9, 24)
-    # 3) 09:24:25–09:25:00 腾讯/新浪轮流秒级
-    burst_phase(rec, day)
+    # 3) 2026-12-28 停用 09:24:25–09:25:00 腾讯/新浪轮流秒级段（新浪现价/成交额多为0，且缺09:25最终撮合）
+    # burst_phase(rec, day)
+    # 3.5) 09:25:10 抓集合竞价最终撮合结果一次（09:25 后、09:30 前）
+    auction_result_phase(rec, day)
     # 4) 09:30–11:30 每分钟
     if beijing_now() < at(day, 13, 0, 0):
         print("[phase] 09:30–11:30 每分钟…", flush=True)

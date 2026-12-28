@@ -5,7 +5,7 @@ name: Intraday Collect (1-min)
 #     repository_dispatch（type=intraday_collect）远程触发；建议北京时间 09:10 左右触发
 #     （避开 09:18 的原竞价任务；两条流水线数据仓/concurrency 组都不同，可同时跑）
 #   - 触发后按当天时刻表跑到 15:00 收盘（已过的阶段自动跳过；12:45 之后触发只跑 13:00–15:00）：
-#       09:14:00 抓第一帧 → 09:15–09:24 每分钟 → 09:24:25–09:25:00 腾讯/新浪轮流秒级抓 →
+#       09:14:00 抓第一帧 → 09:15–09:24 每分钟 → 09:25:10 抓集合竞价最终撮合结果一次 →
 #       09:30–11:30 每分钟 → 午休 → 13:00–15:00 每分钟 → 15:00 收尾
 #   - 数据落独立的新 HF 数据仓 GAOH17/stock-monitor-intraday（不碰主数据仓 GAOH17/stock-monitor-data）
 #   - 只用脚本 scripts/intraday_collect.py，不 clone / 不 git push / 不触发其它 workflow
