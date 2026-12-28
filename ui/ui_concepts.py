@@ -129,7 +129,7 @@ def highlight_concepts(row, col_indices):
     - 红盘率% > 75
     - 平均涨跌% > 1.2
     - 资金增量(亿) > 1
-    - 增量先锋包含'突发放量'
+    - 增量先锋包含'突发放量'或'突发爆量'
     
     部分满足单项淡黄色高亮
     """
@@ -142,7 +142,13 @@ def highlight_concepts(row, col_indices):
         'red': _check_numeric_condition(row[col_indices['red']], STRONG_CONCEPT_CONDITIONS['min_red_ratio']),
         'avg_chg': _check_numeric_condition(row[col_indices['avg_chg']], STRONG_CONCEPT_CONDITIONS['min_change']),
         'inc': _check_numeric_condition(row[col_indices['inc']], STRONG_CONCEPT_CONDITIONS['min_fund']),
-        'leader': _check_string_contains(row[col_indices['leader']], '突发放量') if 'leader' in col_indices else False
+        'leader': (
+            'leader' in col_indices
+            and (
+                _check_string_contains(row[col_indices['leader']], '突发放量')
+                or _check_string_contains(row[col_indices['leader']], '突发爆量')
+            )
+        )
     }
     
     all_conditions_met = all(conditions.values())
