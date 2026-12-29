@@ -240,7 +240,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     </div>
     <div class="ratio3">
       <div class="panel chart-panel"><h4>竞价涨跌比趋势<span class="hint" id="h_ratio2"></span></h4><div id="ch_ratio2"></div></div>
-      <div class="panel chart-panel"><h4>竞价 / 收盘涨跌比折线<span class="hint" id="h_ratio12"></span></h4><div id="ch_ratio12"></div></div>
+      <div class="panel chart-panel"><h4>竞价 / 收盘涨跌比折线<span class="hint" id="h_ratio12"></span><span class="seg" id="ratioCapSeg" role="group" aria-label="涨跌比图Y轴范围"><button type="button" data-cap="2">0–2</button><button type="button" data-cap="3" class="on">0–3</button><button type="button" data-cap="5">0–5</button><button type="button" data-cap="auto">全量</button></span></h4><div id="ch_ratio12"></div></div>
       <div class="panel chart-panel"><h4>收盘涨跌比趋势<span class="hint" id="h_ratio1"></span></h4><div id="ch_ratio1"></div></div>
     </div>
     <div class="row2">
@@ -313,7 +313,7 @@ const SENT_ZONES = [
   { lo: 80, hi: 100, color: '#d62728', label: '过热' }
 ];
 let SENTIMENT = null;
-const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '', win: 30, sentWin: 'all' };   // win: 趋势图窗口（30/60/90/120/'all'）
+const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '', win: 30, sentWin: 'all', ratioCap: 3 };   // win: 趋势图窗口（30/60/90/120/'all'）
 
 function fmtNum(v, d = 2) { return isNil(v) ? '--' : Number(v).toFixed(d); }
 function fmtInt(v) { return isNil(v) ? '--' : String(Math.round(Number(v))); }
@@ -488,6 +488,8 @@ function drawChart(el, opts) {
   const leftRange = opts.fixedRange || calcRange(series.filter(s => s.axis !== 'right'), opts.zero !== false);
   const rightRange = hasRight ? calcRange(series.filter(s => s.axis === 'right'), true) : null;
   const lo = leftRange.lo, hi = leftRange.hi;
+  const clipHigh = opts.clipHigh != null ? Number(opts.clipHigh) : null;
+  const clipVal = v => clipHigh != null ? Math.min(Number(v), clipHigh) : Number(v);
   const slot = (W - L - R) / Math.max(1, n);
   const X = i => L + slot * (i + 0.5);
   const YL = v => H - B - (Number(v) - leftRange.lo) / (leftRange.hi - leftRange.lo) * (H - T - B);
@@ -538,11 +540,20 @@ function drawChart(el, opts) {
       });
     } else {
       let d = '', started = false;
-      se.values.forEach((v, i) => { if (isNil(v)) { started = false; return; } d += `${started ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(Number(v)).toFixed(1)} `; started = true; });
+      se.values.forEach((v, i) => { if (isNil(v)) { started = false; return; } d += `${started ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(clipVal(v)).toFixed(1)} `; started = true; });
       s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${se.dash ? ` stroke-dasharray="${se.dash}"` : ''}/>`;
+      // 超过当前 Y 轴上限的值：截顶并在顶部画 ▲ 标记，悬浮仍显示真实值
+      if (clipHigh != null) {
+        const yTop = Y(clipHigh);
+        se.values.forEach((v, i) => {
+          if (isNil(v) || Number(v) <= clipHigh) return;
+          const xx = X(i);
+          s += `<path d="M${xx.toFixed(1)} ${(yTop + 1).toFixed(1)} l3.6 6 h-7.2 z" fill="${se.color}" opacity=".9"/>`;
+        });
+      }
       let last = -1;
       for (let i = n - 1; i >= 0; i--) { if (!isNil(se.values[i])) { last = i; break; } }
-      if (last >= 0) s += `<circle cx="${X(last).toFixed(1)}" cy="${Y(Number(se.values[last])).toFixed(1)}" r="3.2" fill="${se.color}" stroke="#fff" stroke-width="1.5"/>`;
+      if (last >= 0) s += `<circle cx="${X(last).toFixed(1)}" cy="${Y(clipVal(se.values[last])).toFixed(1)}" r="3.2" fill="${se.color}" stroke="#fff" stroke-width="1.5"/>`;
     }
   });
   // x 轴日期（首/中/末）
@@ -586,10 +597,14 @@ function drawChart(el, opts) {
     cross.style.display = '';
     dots.innerHTML = series.filter(se => se.type !== 'bar').map(se => {
       const v = se.values[idx]; if (isNil(v)) return '';
-      const yy = (se.axis === 'right' ? YR : YL)(Number(v));
+      const yy = (se.axis === 'right' ? YR : YL)(clipVal(v));
       return `<circle cx="${cx.toFixed(1)}" cy="${yy.toFixed(1)}" r="3.4" fill="${se.color}" stroke="#fff" stroke-width="1.5"/>`;
     }).join('');
-    tip.innerHTML = `<b>${esc(dates[idx] || '')}</b>` + series.map(se => `<div class="tip-row"><span><i style="background:${se.color}"></i>${esc(se.name)}</span><span>${fmtTipVal(se, se.values[idx])}</span></div>`).join('');
+    tip.innerHTML = `<b>${esc(dates[idx] || '')}</b>` + series.map(se => {
+      const raw = se.values[idx];
+      const extra = (!isNil(raw) && clipHigh != null && Number(raw) > clipHigh) ? ' ▲' : '';
+      return `<div class="tip-row"><span><i style="background:${se.color}"></i>${esc(se.name)}</span><span>${fmtTipVal(se, raw)}${extra}</span></div>`;
+    }).join('');
     tip.style.display = 'block';
     const er = el.getBoundingClientRect();
     const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -662,15 +677,26 @@ function renderCombinedRatio() {
   const start = Math.max(0, i + 1 - span);
   const seg = ROWS.slice(start, i + 1), dates = seg.map(r => r['日期']);
   const last = seg[seg.length - 1];
-  $('#h_ratio12').textContent = `近${seg.length}日 · 竞价 ${fmtNum(last['竞价_全场涨跌比'])} / 收盘 ${fmtNum(last['收盘_全场涨跌比'])} · 虚线竞价 / 实线收盘`;
-  drawChart($('#ch_ratio12'), {
+  const cap = state.ratioCap === 'auto' ? null : Number(state.ratioCap);
+  let maxA = null, maxC = null;
+  seg.forEach(r => {
+    const a = r['竞价_全场涨跌比'], c = r['收盘_全场涨跌比'];
+    if (!isNil(a) && (maxA == null || Number(a) > maxA)) maxA = Number(a);
+    if (!isNil(c) && (maxC == null || Number(c) > maxC)) maxC = Number(c);
+  });
+  const clipped = cap != null && seg.some(r => (!isNil(r['竞价_全场涨跌比']) && Number(r['竞价_全场涨跌比']) > cap) || (!isNil(r['收盘_全场涨跌比']) && Number(r['收盘_全场涨跌比']) > cap));
+  $$('#ratioCapSeg button').forEach(b => b.classList.toggle('on', String(state.ratioCap) === b.dataset.cap));
+  $('#h_ratio12').textContent = `近${seg.length}日 · 竞价 ${fmtNum(last['竞价_全场涨跌比'])} / 收盘 ${fmtNum(last['收盘_全场涨跌比'])} · 区间最高 竞价 ${fmtNum(maxA, 1)} / 收盘 ${fmtNum(maxC, 1)}${clipped ? ' · 超' + cap + '截顶▲' : ''}`;
+  const opts = {
     dates, zero: true, aria: '竞价与收盘涨跌比折线趋势',
     guides: [{ v: 1, c: '#9ca3af', t: '1' }],
     series: [
       { name: '竞价涨跌比', type: 'line', color: '#ff7f0e', dash: '5 4', values: seg.map(r => r['竞价_全场涨跌比']), fullValues: ROWS.map(r => r['竞价_全场涨跌比']) },
       { name: '收盘涨跌比', type: 'line', color: '#1f77b4', values: seg.map(r => r['收盘_全场涨跌比']), fullValues: ROWS.map(r => r['收盘_全场涨跌比']) }
     ]
-  });
+  };
+  if (cap != null) { opts.fixedRange = { lo: 0, hi: cap }; opts.clipHigh = cap; }
+  drawChart($('#ch_ratio12'), opts);
 }
 
 /* ===== 情绪分（Streamlit 情绪深度分析同口径） ===== */
@@ -859,6 +885,7 @@ function renderNote() {
       <li>顶部下拉按月分组选择交易日；<b>◀ / ▶</b> 逐日切换；“最新”回到最新交易日；键盘 <code>←</code> <code>→</code> 同样可用。</li>
       <li>切换日期会联动所有标签页（卡片、盘面结构、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
       <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标 + 盘面结构，再是竞价核心指标 + 盘面结构；趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
+      <li><b>合并涨跌比折线</b>默认 Y 轴 0–3 放大 0–1 常见的正常区间，可切 0–2 / 0–3 / 0–5 / 全量；超过上限的极致值截顶并在顶部用对应颜色 ▲ 标出，悬浮浮窗仍显示真实值，标题同时给出当前窗口的区间最高值。</li>
       <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日）；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
     </ul>
     <h4>使用提示</h4>
@@ -941,6 +968,7 @@ function bind() {
     const w = b.dataset.win; state.win = w === 'all' ? 'all' : Number(w);
     syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2'); renderCombinedRatio();
   }));
+  $('#ratioCapSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.ratioCap = b.dataset.cap === 'auto' ? 'auto' : Number(b.dataset.cap); renderCombinedRatio(); });
   $('#sentWinSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.sentWin = b.dataset.sw === 'all' ? 'all' : Number(b.dataset.sw); renderSentiment(); });
   $('#pctMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.pctMode = b.dataset.mode; renderPct(); updateBanner(); });
   $('#detailGroups').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.group = b.dataset.group; renderDetail(); });
