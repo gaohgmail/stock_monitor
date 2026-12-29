@@ -59,13 +59,18 @@ jobs:
           # 2026-12-22: 不再 pip 安装 pywencai（PyPI 0.13.1 打旧接口 403）；改用仓库内 wencai_toolkit
           pip install --user pandas requests
 
-      - name: Run Update Script
+      - name: Run Update Script (3 concept passes in one trigger)
         env:
           TZ: 'Asia/Shanghai'
           # 确保 Python 能找到安装在 --user 目录下的包
           PYTHONPATH: ${{ github.workspace }}:/home/runner/.local/lib/python3.10/site-packages
-        # 执行你指定的路径脚本
-        run: python update_concepts_daily.py
+          CONCEPT_PASSES: ${{ inputs.concept_passes || '3' }}
+          CONCEPT_WAIT_MINUTES: ${{ inputs.concept_wait_minutes || '30' }}
+        # 2026-12-29: 一次触发内跑 3 趟所属概念（默认每趟间隔 30 分钟），每趟成功即写当日合表；
+        # 单趟失败跳过，三趟全失败退出 1 不覆盖 HF 旧数据；等待用脚本内自旋心跳，不拆成三次触发。
+        run: |
+          echo "concept_passes=${CONCEPT_PASSES}, wait_minutes=${CONCEPT_WAIT_MINUTES}"
+          python update_concepts_daily.py --concept-passes "${CONCEPT_PASSES}" --concept-wait-minutes "${CONCEPT_WAIT_MINUTES}"
 
       # 2026-12-27: 所属概念.csv 不再每日提交 GitHub（历史提交曾占仓库约 95% 体积），
       # 把它放进 HF 数据仓 metadata/ 下随数据一起推送，Streamlit 按需从 HF 拉取。
