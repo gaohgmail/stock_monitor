@@ -1,5 +1,5 @@
 /* A股情绪看板 PWA Service Worker：网络优先，断网回退最近一次缓存（同源，适配 /stock_monitor/ 子路径） */
-const CACHE = 'stock-monitor-pages-v2-20261229-auction-default';
+const CACHE = 'stock-monitor-pages-v2-20261229-refresh';
 const CORE = [
   './',
   './index.html',
@@ -42,7 +42,7 @@ self.addEventListener('fetch', event => {
     const isData = url.pathname.endsWith('/daily_sentiment_trend.csv');
     const isNav = req.mode === 'navigate';
     try {
-      const resp = await fetch(req);
+      const resp = await fetch((isData || isNav) ? new Request(req, { cache: 'no-store' }) : req);
       if (resp && resp.ok) {
         if (isData) {
           await cache.put('./daily_sentiment_trend.csv', resp.clone());

@@ -185,6 +185,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <button id="prevBtn" title="前一交易日（←）" aria-label="前一交易日">◀</button>
       <button id="nextBtn" title="后一交易日（→）" aria-label="后一交易日">▶</button>
       <button id="latestBtn">最新</button>
+      <button id="refreshBtn" type="button" title="强制拉取最新数据（清缓存并刷新）" aria-label="强制刷新数据">⟳</button>
       <button id="installBtn" class="install-btn" type="button" title="安装到桌面 / 主屏幕">📲 安装App</button>
     </div>
   </div>
@@ -1138,6 +1139,41 @@ window.addEventListener('appinstalled', () => { if (installBtn) installBtn.style
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
 }
+async function hardRefresh() {
+  const btn = $('#refreshBtn');
+  if (btn) btn.disabled = true;
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+  } catch (_) {}
+  try {
+    if (window.caches) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+  } catch (_) {}
+  const u = new URL(location.href);
+  u.searchParams.set('t', Date.now());
+  location.replace(u.toString());
+}
+if ($('#refreshBtn')) $('#refreshBtn').addEventListener('click', hardRefresh);
+// 盘中自动强制刷新：交易日 09:28–09:30（竞价数据上线后）、15:43–15:45（收盘数据上线后）各一次
+function autoRefreshSlot() {
+  if (!navigator.onLine) return;
+  const d = new Date(Date.now() + 8 * 3600 * 1000);   // 北京时间（无夏令时）
+  const wd = d.getUTCDay();
+  if (wd === 0 || wd === 6) return;
+  const hm = d.getUTCHours() * 60 + d.getUTCMinutes();
+  const slot = (hm >= 568 && hm < 570) ? 'auction' : ((hm >= 943 && hm < 945) ? 'close' : null);
+  if (!slot) return;
+  const key = 'auto_refresh_' + d.toISOString().slice(0, 10) + '_' + slot;
+  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (_) { return; }
+  hardRefresh();
+}
+autoRefreshSlot();
+setInterval(autoRefreshSlot, 30000);
 
 function parseCSVText(text) {
   text = text.replace(/^\uFEFF/, '');
@@ -1177,7 +1213,7 @@ function parseSentimentCSV(text) {
   const filtered = rows.filter(r => !isNil(r['收盘_全场涨跌比']) || !isNil(r['竞价_全场涨跌比']));
   return { cols: header, rows: filtered };
 }
-fetch('./daily_sentiment_trend.csv' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now())))
+fetch('./daily_sentiment_trend.csv' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now())), { cache: 'no-store' })
   .then(r => {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const lm = r.headers.get('last-modified');
