@@ -83,6 +83,7 @@ html.standalone .install-btn{display:none!important}
 .chip .k{font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ratio3{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:12px}
 .chart-panel h4{margin:0 0 8px;font-size:12px;color:#374151;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
 .chart-panel h4 .hint{margin-left:auto}
 .chart{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
@@ -126,6 +127,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .note p{margin:4px 0}
 footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-height:1.7;padding:0 12px}
 @media(max-width:1200px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1100px){.ratio3{grid-template-columns:1fr}}
 @media(max-width:900px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.subgrid{grid-template-columns:1fr}.row2{grid-template-columns:1fr}}
 @media(max-width:820px){.brand{font-size:15px}.mcard .val{font-size:18px}.full{max-height:70vh}}
 @media(max-width:640px){
@@ -235,8 +237,13 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     <div class="row2">
       <div class="panel chart-panel"><h4>竞价总额趋势（亿元）<span class="hint" id="h_amt2"></span></h4><div id="ch_amt2"></div></div>
       <div class="panel chart-panel"><h4>收盘总额趋势（亿元）<span class="hint" id="h_amt1"></span></h4><div id="ch_amt1"></div></div>
+    </div>
+    <div class="ratio3">
       <div class="panel chart-panel"><h4>竞价涨跌比趋势<span class="hint" id="h_ratio2"></span></h4><div id="ch_ratio2"></div></div>
+      <div class="panel chart-panel"><h4>竞价 / 收盘涨跌比折线<span class="hint" id="h_ratio12"></span></h4><div id="ch_ratio12"></div></div>
       <div class="panel chart-panel"><h4>收盘涨跌比趋势<span class="hint" id="h_ratio1"></span></h4><div id="ch_ratio1"></div></div>
+    </div>
+    <div class="row2">
       <div class="panel chart-panel"><h4>竞价 涨停 / 跌停（家）<span class="hint" id="h_lim2"></span></h4><div id="ch_lim2"></div></div>
       <div class="panel chart-panel"><h4>收盘 涨停 / 跌停（家）<span class="hint" id="h_lim1"></span></h4><div id="ch_lim1"></div></div>
       <div class="panel chart-panel"><h4>竞价 前15成交占比（%）+ 成交额（亿元·副轴）<span class="hint" id="h_top2"></span></h4><div id="ch_top2"></div></div>
@@ -650,6 +657,22 @@ function renderCharts(mode, sfx) {
   ] });
 }
 
+function renderCombinedRatio() {
+  const i = state.cur, span = state.win === 'all' ? ROWS.length : Math.min(state.win, ROWS.length);
+  const start = Math.max(0, i + 1 - span);
+  const seg = ROWS.slice(start, i + 1), dates = seg.map(r => r['日期']);
+  const last = seg[seg.length - 1];
+  $('#h_ratio12').textContent = `近${seg.length}日 · 竞价 ${fmtNum(last['竞价_全场涨跌比'])} / 收盘 ${fmtNum(last['收盘_全场涨跌比'])} · 虚线竞价 / 实线收盘`;
+  drawChart($('#ch_ratio12'), {
+    dates, zero: true, aria: '竞价与收盘涨跌比折线趋势',
+    guides: [{ v: 1, c: '#9ca3af', t: '1' }],
+    series: [
+      { name: '竞价涨跌比', type: 'line', color: '#ff7f0e', dash: '5 4', values: seg.map(r => r['竞价_全场涨跌比']), fullValues: ROWS.map(r => r['竞价_全场涨跌比']) },
+      { name: '收盘涨跌比', type: 'line', color: '#1f77b4', values: seg.map(r => r['收盘_全场涨跌比']), fullValues: ROWS.map(r => r['收盘_全场涨跌比']) }
+    ]
+  });
+}
+
 /* ===== 情绪分（Streamlit 情绪深度分析同口径） ===== */
 function calcSentimentScores() {
   // 与 ui/ui_sentiment_analysis_deep.py 的 calc_sentiment_score 一致：
@@ -835,7 +858,7 @@ function renderNote() {
     <ul>
       <li>顶部下拉按月分组选择交易日；<b>◀ / ▶</b> 逐日切换；“最新”回到最新交易日；键盘 <code>←</code> <code>→</code> 同样可用。</li>
       <li>切换日期会联动所有标签页（卡片、盘面结构、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
-      <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标 + 盘面结构，再是竞价核心指标 + 盘面结构，趋势图同样按收盘 4 张、竞价 4 张顺序排列，共用一个窗口切换。</li>
+      <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标 + 盘面结构，再是竞价核心指标 + 盘面结构；趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
       <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日）；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
     </ul>
     <h4>使用提示</h4>
@@ -867,7 +890,7 @@ function render() {
   syncWinSeg();
   renderCards('close', '1'); renderStructure('close', '1'); renderCharts('close', '1');
   renderCards('auction', '2'); renderStructure('auction', '2'); renderCharts('auction', '2');
-  renderSentiment(); renderPct(); renderDetail();
+  renderCombinedRatio(); renderSentiment(); renderPct(); renderDetail();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
   const fprev = $('#fPrevBtn'), fnext = $('#fNextBtn');
@@ -916,7 +939,7 @@ function bind() {
   $$('.chartWin').forEach(seg => seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const w = b.dataset.win; state.win = w === 'all' ? 'all' : Number(w);
-    syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2');
+    syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2'); renderCombinedRatio();
   }));
   $('#sentWinSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.sentWin = b.dataset.sw === 'all' ? 'all' : Number(b.dataset.sw); renderSentiment(); });
   $('#pctMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.pctMode = b.dataset.mode; renderPct(); updateBanner(); });
