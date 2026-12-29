@@ -220,20 +220,11 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     <div class="grid" id="g2"></div>
     <div class="sec">盘面结构与情绪锚 <span class="tag">竞价</span></div>
     <div class="panel" id="struct2"></div>
-    <div class="sec">情绪分 <span class="tag hot" id="sentScoreDate"></span><span class="tag">Streamlit 情绪深度分析同口径 · 10 日滚动百分位 · 0–100</span>
-      <span class="push"><span class="hint">窗口：</span>
-        <span class="seg" id="sentWinSeg" role="group" aria-label="情绪分图窗口">
-          <button type="button" data-sw="60">60</button>
-          <button type="button" data-sw="120">120</button>
-          <button type="button" data-sw="all" class="on">全部</button>
-        </span>
-      </span>
-    </div>
+    <div class="sec">趋势 <span class="tag" id="sec1Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg1" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
     <div class="panel chart-panel" style="margin-bottom:12px">
-      <h4>收盘 / 竞价情绪分趋势<span class="hint" id="h_sent"></span></h4>
+      <h4>收盘 / 竞价情绪分趋势<span class="tag" style="margin-left:4px">Streamlit 情绪深度分析同口径 · 10 日滚动百分位 · 0–100</span><span class="hint" id="h_sent"></span></h4>
       <div id="ch_sent"></div>
     </div>
-    <div class="sec">趋势 <span class="tag" id="sec1Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg1" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
     <div class="row2">
       <div class="panel chart-panel"><h4>竞价总额趋势（亿元）<span class="hint" id="h_amt2"></span></h4><div id="ch_amt2"></div></div>
       <div class="panel chart-panel"><h4>收盘总额趋势（亿元）<span class="hint" id="h_amt1"></span></h4><div id="ch_amt1"></div></div>
@@ -313,7 +304,7 @@ const SENT_ZONES = [
   { lo: 80, hi: 100, color: '#d62728', label: '过热' }
 ];
 let SENTIMENT = null;
-const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '', win: 30, sentWin: 'all', ratioCap: 3 };   // win: 趋势图窗口（30/60/90/120/'all'）
+const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '', win: 30, ratioCap: 3 };   // win: 趋势图窗口（30/60/90/120/'all'）
 
 function fmtNum(v, d = 2) { return isNil(v) ? '--' : Number(v).toFixed(d); }
 function fmtInt(v) { return isNil(v) ? '--' : String(Math.round(Number(v))); }
@@ -745,15 +736,13 @@ function renderSentiment() {
   if (!SENTIMENT) SENTIMENT = calcSentimentScores();
   const row = ROWS[state.cur], i = state.cur;
   const cs = SENTIMENT.close[i], as = SENTIMENT.auction[i];
-  const span = state.sentWin === 'all' ? ROWS.length : Math.min(Number(state.sentWin), ROWS.length);
+  const span = state.win === 'all' ? ROWS.length : Math.min(state.win, ROWS.length);
   const start = Math.max(0, i + 1 - span);
   const segEnd = i + 1;
   const dates = ROWS.slice(start, segEnd).map(r => r['日期']);
   const closeVals = SENTIMENT.close.slice(start, segEnd);
   const aucVals = SENTIMENT.auction.slice(start, segEnd);
-  $('#sentScoreDate').textContent = row['日期'];
-  $('#h_sent').textContent = `收盘 ${isNil(cs) ? '--' : cs.toFixed(1) + '（' + sentZone(cs) + '）'} · 竞价 ${isNil(as) ? '--' : as.toFixed(1) + '（' + sentZone(as) + '）'} · 近 ${dates.length} 日`;
-  $$('#sentWinSeg button').forEach(b => b.classList.toggle('on', String(state.sentWin) === b.dataset.sw));
+  $('#h_sent').textContent = `${row['日期']} · 收盘 ${isNil(cs) ? '--' : cs.toFixed(1) + '（' + sentZone(cs) + '）'} · 竞价 ${isNil(as) ? '--' : as.toFixed(1) + '（' + sentZone(as) + '）'} · 近 ${dates.length} 日`;
   drawChart($('#ch_sent'), {
     dates,
     fixedRange: { lo: 0, hi: 100 },
@@ -886,7 +875,7 @@ function renderNote() {
       <li>切换日期会联动所有标签页（卡片、盘面结构、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
       <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标 + 盘面结构，再是竞价核心指标 + 盘面结构；趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
       <li><b>合并涨跌比折线</b>默认 Y 轴 0–3 放大 0–1 常见的正常区间，可切 0–2 / 0–3 / 0–5 / 全量；超过上限的极致值截顶并在顶部用对应颜色 ▲ 标出，悬浮浮窗仍显示真实值，标题同时给出当前窗口的区间最高值。</li>
-      <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日）；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
+      <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日），情绪分图表与下方成交额、涨跌比、涨跌停、前15占比图表共用同一个窗口选择；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
     </ul>
     <h4>使用提示</h4>
     <ul>
@@ -966,10 +955,9 @@ function bind() {
   $$('.chartWin').forEach(seg => seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const w = b.dataset.win; state.win = w === 'all' ? 'all' : Number(w);
-    syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2'); renderCombinedRatio();
+    syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2'); renderCombinedRatio(); renderSentiment();
   }));
   $('#ratioCapSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.ratioCap = b.dataset.cap === 'auto' ? 'auto' : Number(b.dataset.cap); renderCombinedRatio(); });
-  $('#sentWinSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.sentWin = b.dataset.sw === 'all' ? 'all' : Number(b.dataset.sw); renderSentiment(); });
   $('#pctMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.pctMode = b.dataset.mode; renderPct(); updateBanner(); });
   $('#detailGroups').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.group = b.dataset.group; renderDetail(); });
   $('#detailSearch').addEventListener('input', e => { state.q = e.target.value; renderDetail(); });
