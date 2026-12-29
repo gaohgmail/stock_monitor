@@ -234,7 +234,15 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
 
   <!-- ===== 情绪分 ===== -->
   <div class="page" id="p5">
-    <div class="sec">情绪分 <span class="tag hot" id="sentScoreDate"></span><span class="tag">Streamlit 情绪深度分析同口径 · 10 日滚动百分位 · 0–100</span></div>
+    <div class="sec">情绪分 <span class="tag hot" id="sentScoreDate"></span><span class="tag">Streamlit 情绪深度分析同口径 · 10 日滚动百分位 · 0–100</span>
+      <span class="push"><span class="hint">Window：</span>
+        <span class="seg" id="sentWinSeg" role="group" aria-label="情绪分图窗口">
+          <button type="button" data-sw="60">60</button>
+          <button type="button" data-sw="120">120</button>
+          <button type="button" data-sw="all" class="on">全部</button>
+        </span>
+      </span>
+    </div>
     <div class="panel chart-panel" style="margin-bottom:12px">
       <h4>收盘 / 竞价情绪分趋势<span class="hint" id="h_sent"></span></h4>
       <div id="ch_sent"></div>
@@ -304,7 +312,7 @@ const SENT_ZONES = [
   { lo: 80, hi: 100, color: '#d62728', label: '过热' }
 ];
 let SENTIMENT = null;
-const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '', win: 30 };   // win: 趋势图窗口（30/60/90/120/'all'）
+const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '', win: 30, sentWin: 'all' };   // win: 趋势图窗口（30/60/90/120/'all'）
 
 function fmtNum(v, d = 2) { return isNil(v) ? '--' : Number(v).toFixed(d); }
 function fmtInt(v) { return isNil(v) ? '--' : String(Math.round(Number(v))); }
@@ -694,23 +702,30 @@ function renderSentiment() {
   if (!SENTIMENT) SENTIMENT = calcSentimentScores();
   const row = ROWS[state.cur], i = state.cur;
   const cs = SENTIMENT.close[i], as = SENTIMENT.auction[i];
+  const span = state.sentWin === 'all' ? ROWS.length : Math.min(Number(state.sentWin), ROWS.length);
+  const start = Math.max(0, i + 1 - span);
+  const segEnd = i + 1;
+  const dates = ROWS.slice(start, segEnd).map(r => r['日期']);
+  const closeVals = SENTIMENT.close.slice(start, segEnd);
+  const aucVals = SENTIMENT.auction.slice(start, segEnd);
   $('#sentScoreDate').textContent = row['日期'];
-  $('#h_sent').textContent = `收盘 ${isNil(cs) ? '--' : cs.toFixed(1) + '（' + sentZone(cs) + '）'} · 竞价 ${isNil(as) ? '--' : as.toFixed(1) + '（' + sentZone(as) + '）'}`;
+  $('#h_sent').textContent = `收盘 ${isNil(cs) ? '--' : cs.toFixed(1) + '（' + sentZone(cs) + '）'} · 竞价 ${isNil(as) ? '--' : as.toFixed(1) + '（' + sentZone(as) + '）'} · 近 ${dates.length} 日`;
+  $$('#sentWinSeg button').forEach(b => b.classList.toggle('on', String(state.sentWin) === b.dataset.sw));
   drawChart($('#ch_sent'), {
-    dates: ROWS.map(r => r['日期']),
+    dates,
     fixedRange: { lo: 0, hi: 100 },
     zero: false,
     bands: SENT_ZONES,
     aria: '收盘与竞价情绪综合分趋势',
     series: [
-      { name: '收盘情绪分', type: 'line', color: '#1f77b4', values: SENTIMENT.close, fullValues: SENTIMENT.close },
-      { name: '竞价情绪分', type: 'line', color: '#ff7f0e', dash: '5 4', values: SENTIMENT.auction, fullValues: SENTIMENT.auction }
+      { name: '收盘情绪分', type: 'line', color: '#1f77b4', values: closeVals, fullValues: SENTIMENT.close },
+      { name: '竞价情绪分', type: 'line', color: '#ff7f0e', dash: '5 4', values: aucVals, fullValues: SENTIMENT.auction }
     ]
   });
   $('#sentNote').innerHTML = `<h4>计算口径</h4>
     <p>与 Streamlit「情绪深度分析」同一算法：<code>收盘情绪分</code>取 ${SENT_COLS.map(c => '收盘_' + c).join(' / ')}；<code>竞价情绪分</code>取总表可用的 5 项（总表没有 <code>竞价_核心赚钱</code>，自动跳过）。</p>
     <p>每项先算当前值在近 10 个交易日（含当日）中的百分位，<b>极弱、跌停</b>为反向指标（100 − 百分位），再对可用指标取均值，范围 0–100。分区：0–20 冰点、20–40 偏冷、40–60 中性、60–80 偏暖、80–100 过热。</p>
-    <p>本页数据为情绪总表最近 ${ROWS.length} 个交易日；切换顶部日期或点击图中日期均可联动。</p>`;
+    <p>本页数据为情绪总表全部 ${ROWS.length} 个交易日；情绪分图窗口可选 60 / 120 / 全部（默认全部）。切换顶部日期或点击图中日期均可联动，窗口含所选交易日。</p>`;
 }
 
 /* ===== 情绪分位 ===== */
@@ -805,7 +820,7 @@ function scrollDetailToSelected() {
 function renderNote() {
   $('#noteBox').innerHTML = `
     <h4>数据来源</h4>
-    <p>本页直接读取随 Pages artifact 同源部署的情绪总表 <code>daily_sentiment_trend.csv</code>（由 GitHub Actions 原样复制，不转 JSON、不提交进 Git 仓库）：共取最近 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，仅在浏览器内解析计算、不写回数据。</p>
+    <p>本页直接读取随 Pages artifact 同源部署的情绪总表 <code>daily_sentiment_trend.csv</code>（由 GitHub Actions 原样复制，不转 JSON、不提交进 Git 仓库）：共读取全部 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，仅在浏览器内解析计算、不写回数据。</p>
     <h4>总表 69 列结构</h4>
     <ul>
       <li><b>日期</b>：1 列</li>
@@ -914,6 +929,7 @@ function bind() {
     const w = b.dataset.win; state.win = w === 'all' ? 'all' : Number(w);
     syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2');
   }));
+  $('#sentWinSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.sentWin = b.dataset.sw === 'all' ? 'all' : Number(b.dataset.sw); renderSentiment(); });
   $('#pctMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.pctMode = b.dataset.mode; renderPct(); updateBanner(); });
   $('#detailGroups').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.group = b.dataset.group; renderDetail(); });
   $('#detailSearch').addEventListener('input', e => { state.q = e.target.value; renderDetail(); });
@@ -1078,7 +1094,7 @@ function parseSentimentCSV(text) {
     rows.push(obj);
   }
   const filtered = rows.filter(r => !isNil(r['收盘_全场涨跌比']) || !isNil(r['竞价_全场涨跌比']));
-  return { cols: header, rows: filtered.slice(-60) };
+  return { cols: header, rows: filtered };
 }
 fetch('./daily_sentiment_trend.csv' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now())))
   .then(r => {
