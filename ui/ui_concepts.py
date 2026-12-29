@@ -821,6 +821,14 @@ def _render_auction_surge_list(target_date: datetime):
         f"共 {len(df)} 只 · 口径：竞价结构标签「突发放量」（竞价额/昨竞价额 ≥ 3 且竞价额 ≥ 100 万，已按优先级剔除连板/首板/昨日大涨大跌等）· "
         "已剔除竞价涨幅 ≤ -3% 的低开股及 ST 股 · 历史涨停原因无记录留空 · 收盘未生成时收盘涨幅为空"
     )
+    txt_codes = "\n".join(df['代码'].astype(str).tolist())
+    st.download_button(
+        label="📄 导出股票代码 TXT",
+        data=txt_codes,
+        file_name=f"竞价突发放量_{date_str}.txt",
+        mime="text/plain",
+        help="每行一个 6 位股票代码",
+    )
     st.dataframe(
         df,
         hide_index=True,
