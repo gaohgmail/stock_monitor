@@ -821,14 +821,28 @@ def _render_auction_surge_list(target_date: datetime):
         f"共 {len(df)} 只 · 口径：竞价结构标签「突发放量」（竞价额/昨竞价额 ≥ 3 且竞价额 ≥ 100 万，已按优先级剔除连板/首板/昨日大涨大跌等）· "
         "已剔除竞价涨幅 ≤ -3% 的低开股及 ST 股 · 历史涨停原因无记录留空 · 收盘未生成时收盘涨幅为空"
     )
-    txt_codes = "\n".join(df['代码'].astype(str).tolist())
-    st.download_button(
-        label="📄 导出股票代码 TXT",
-        data=txt_codes,
-        file_name=f"竞价突发放量_{date_str}.txt",
-        mime="text/plain",
-        help="每行一个 6 位股票代码",
-    )
+    codes = df['代码'].astype(str)
+    mask_20 = codes.str.startswith(('3', '68'))
+    mask_10 = codes.str.startswith(('60', '00')) & ~mask_20
+    col20, col10 = st.columns(2)
+    with col20:
+        st.download_button(
+            label=f"📄 导出 20cm 代码 TXT（{int(mask_20.sum())}只）",
+            data="\n".join(codes[mask_20].tolist()),
+            file_name=f"竞价突发放量_20cm_{date_str}.txt",
+            mime="text/plain",
+            help="20cm：创业板 300/301、科创板 688/689，每行一个 6 位代码",
+            use_container_width=True,
+        )
+    with col10:
+        st.download_button(
+            label=f"📄 导出 10cm 代码 TXT（{int(mask_10.sum())}只）",
+            data="\n".join(codes[mask_10].tolist()),
+            file_name=f"竞价突发放量_10cm_{date_str}.txt",
+            mime="text/plain",
+            help="10cm：沪深主板 60/00 开头，每行一个 6 位代码",
+            use_container_width=True,
+        )
     st.dataframe(
         df,
         hide_index=True,
