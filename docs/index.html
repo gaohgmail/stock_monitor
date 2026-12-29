@@ -929,6 +929,8 @@ function renderNote() {
     <ul>
       <li>“明细”默认展示全部列，可按竞价 / 收盘 / 心法 / 跨日 / 说明分组，输入日期关键字筛选；手机上表头横向滑动，首列日期固定。</li>
       <li>总览页第一张“收盘 / 竞价情绪分趋势”与 Streamlit「情绪深度分析」同口径，直接由总表原始列实时计算（总表本身不存情绪分列）：收盘 6 项指标、竞价 5 项指标（总表无竞价_核心赚钱），各做近 10 日滚动百分位（极弱/跌停反向）后取均值，窗口可选 60 / 120 / 全部；卡片分位为本页实时按原始列算出的窗口分位。</li>
+      <li><b>竞价 / 收盘显示与回退规则</b>：交易日 09:25 采集竞价、15:45 采集收盘；情绪总表同一日期先有竞价列，收盘采集后补齐收盘列。页面用当天行判断阶段：<code>收盘_总额</code> 或 <code>收盘_全场涨跌比</code> 有值 → 正常显示“收盘 + 竞价”；两者都为空且竞价有值 → 隐藏收盘区、标题提示“竞价（今日收盘尚未生成）”，情绪分位页自动切到竞价口径。历史日期同理（缺收盘的日子按竞价展示）。</li>
+      <li><b>自动刷新</b>：页面在交易日 09:26–09:40（竞价）、15:45–16:15（收盘）两个窗口内轮询同源 CSV；探测到当天对应数据已上线后自动清缓存并强刷一次，避免收盘数据尚未部署时刷到旧表。平时也可随时点右上角 ⟳ 手动强制刷新。</li>
     </ul>`;
 }
 
@@ -1159,21 +1161,40 @@ async function hardRefresh() {
   location.replace(u.toString());
 }
 if ($('#refreshBtn')) $('#refreshBtn').addEventListener('click', hardRefresh);
-// 盘中自动强制刷新：交易日 09:28–09:30（竞价数据上线后）、15:43–15:45（收盘数据上线后）各一次
-function autoRefreshSlot() {
-  if (!navigator.onLine) return;
+// 自动刷新（2026-12-29 调整）：原来固定 09:28–09:30 / 15:43–15:45 盲目刷新一次，
+// 但收盘数据实际约 15:47 才部署完成，会刷到旧表。改为窗口内探测 CSV，确认当天对应阶段数据已上线后再清缓存强刷一次：
+//   竞价窗口 09:26–09:40：今日行 竞价_全场涨跌比 有值
+//   收盘窗口 15:45–16:15：今日行 收盘_全场涨跌比 有值
+let autoRefreshBusy = false;
+async function autoRefreshCheck() {
+  if (autoRefreshBusy || !navigator.onLine || !ROWS.length) return;
   const d = new Date(Date.now() + 8 * 3600 * 1000);   // 北京时间（无夏令时）
   const wd = d.getUTCDay();
   if (wd === 0 || wd === 6) return;
   const hm = d.getUTCHours() * 60 + d.getUTCMinutes();
-  const slot = (hm >= 568 && hm < 570) ? 'auction' : ((hm >= 943 && hm < 945) ? 'close' : null);
+  const today = d.toISOString().slice(0, 10);
+  const slot = (hm >= 566 && hm < 580) ? 'auction' : ((hm >= 945 && hm < 975) ? 'close' : null);
   if (!slot) return;
-  const key = 'auto_refresh_' + d.toISOString().slice(0, 10) + '_' + slot;
-  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (_) { return; }
-  hardRefresh();
+  const key = 'auto_refresh_' + today + '_' + slot;
+  try { if (sessionStorage.getItem(key)) return; } catch (_) { return; }
+  const need = slot === 'auction' ? '竞价_全场涨跌比' : '收盘_全场涨跌比';
+  const cur = ROWS.find(r => r['日期'] === today);
+  if (cur && !isNil(cur[need])) { try { sessionStorage.setItem(key, '1'); } catch (_) {} return; }
+  autoRefreshBusy = true;
+  try {
+    const r = await fetch('./daily_sentiment_trend.csv?ts=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const parsed = parseSentimentCSV(await r.text());
+    const row = parsed.rows.find(x => x['日期'] === today);
+    if (row && !isNil(row[need])) {
+      try { sessionStorage.setItem(key, '1'); } catch (_) {}
+      await hardRefresh();
+    }
+  } catch (_) {
+  } finally { autoRefreshBusy = false; }
 }
-autoRefreshSlot();
-setInterval(autoRefreshSlot, 30000);
+autoRefreshCheck();
+setInterval(autoRefreshCheck, 30000);
 
 function parseCSVText(text) {
   text = text.replace(/^\uFEFF/, '');

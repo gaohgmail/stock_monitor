@@ -30,6 +30,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # 2026-12-29: workflow_dispatch 的 head_sha 可能落后于刚 push 的 compute 提交
+          # （实测 Pages 部署 checkout 到旧 SHA，拷贝了收盘列全空的旧情绪总表），
+          # 因此显式按 main 分支拉取当前最新提交。
+          ref: main
+          fetch-depth: 1
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -79,7 +85,9 @@ jobs:
           with io.open(os.path.join(SITE, 'data.json'), 'w', encoding='utf-8', newline='\n') as f:
               _json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
               f.write('\n')
-          print('pages site built: CSV copied, compat data.json, total', len(rows), 'rows, latest', rows[-1].get('日期') if rows else '--')
+          last = rows[-1] if rows else {}
+          print('pages site built: CSV copied, compat data.json, total', len(rows), 'rows, latest', last.get('日期', '--'),
+                'close_total=', last.get('收盘_总额', ''), 'auction_total=', last.get('竞价_总额', ''))
           PY
 
       - name: Configure Pages

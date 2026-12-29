@@ -200,10 +200,11 @@ def run_downloads(target_date):
 #   - 同条数但概念内容不同 -> 记冲突（保留旧值），写入 meta
 #   - 单趟失败/行数不足 3000/异常 -> 跳过该趟，不影响之前已成功的趟
 #   - 三趟全部失败 -> main 退出失败，不覆盖 HF 上已有数据
-#   - 每趟原始结果 gzip 留档一直保留（不自动删除，除非手动清理）；当日 meta JSON 记录每趟行数/md5/合并增量/冲突
+#   - 每趟原始未合表结果 gzip 留档 45 天；每日合并 {date}.csv、{date}_meta.json、最新正式文件长期保留
+#   - 当日 meta JSON 记录每趟行数/md5/合并增量/冲突
 
-# 2026-12-29 按用户要求：原始留档不自动清理，一直留档，除非手动删除。
-# 原 CONCEPT_RAW_KEEP_DAYS = 45 自动清理阈值保留作手动清理参考，不再自动执行。
+# 2026-12-29 按用户澄清恢复：仅 raw/{date}/ 下每趟原始未合表 gzip 留档 45 天自动清理；
+# 每日合并文件、meta 和 metadata/所属概念.csv 不在清理范围内，长期保留。
 CONCEPT_RAW_KEEP_DAYS = 45
 CONCEPT_RAW_DIR = 'raw'
 
@@ -478,14 +479,14 @@ def run_concept_passes(target_date, passes=3, wait_minutes=30):
         pass_md5 = _md5_text(df_pass.to_csv(index=False))
         merged_df, st = merge_concept_df(merged_df, df_pass)
         merged_df.to_csv(merged_path, index=False, encoding='utf-8-sig')
-        # 2026-12-29 按用户要求停用自动清理：原始留档一直保留在 HF 数据仓，除非手动删除。
-        # 原自动清理调用保留注释备查：
-        # try:
-        #     old_raw = _cleanup_concept_raw(backup_dir, target_date)
-        #     if old_raw:
-        #         print(f"  🧹 清理超过 {CONCEPT_RAW_KEEP_DAYS} 天的原始留档: {', '.join(old_raw)}")
-        # except Exception as e:
-        #     print(f"  ⚠️ 清理旧原始留档失败（忽略）: {e}")
+        # 2026-12-29 恢复：仅清理 raw/<旧日期>/ 下超过 45 天的每趟原始 gzip；
+        # 每日合并 {date}.csv、{date}_meta.json、metadata/所属概念.csv 长期保留，不在此函数清理范围内。
+        try:
+            old_raw = _cleanup_concept_raw(backup_dir, target_date)
+            if old_raw:
+                print(f"  🧹 清理超过 {CONCEPT_RAW_KEEP_DAYS} 天的原始留档: {', '.join(old_raw)}")
+        except Exception as e:
+            print(f"  ⚠️ 清理旧原始留档失败（忽略）: {e}")
 
         valid += 1
         with_concept = int((merged_df['所属概念'].str.len() > 0).sum())
