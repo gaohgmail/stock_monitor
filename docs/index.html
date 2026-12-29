@@ -59,7 +59,7 @@ html.standalone .install-btn{display:none!important}
 .sec .tag.clean{color:#1e40af;background:#dbeafe}
 .sec .push{margin-left:auto;display:flex;align-items:center;gap:8px}
 .hint{font-size:10px;font-weight:400;color:var(--sub)}
-.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;grid-auto-rows:1fr}
 .mcard{background:var(--card);border-radius:9px;padding:10px 10px 0;box-shadow:var(--shadow);border:1px solid var(--line);position:relative;overflow:hidden;min-width:0;display:flex;flex-direction:column}
 .mcard .lab{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mcard .val{font-size:20px;font-weight:700;margin:3px 0 1px;font-variant-numeric:tabular-nums;letter-spacing:-.5px;white-space:nowrap}
@@ -69,6 +69,14 @@ html.standalone .install-btn{display:none!important}
 .mcard .pctbar{height:3px;background:rgba(0,0,0,.10);border-radius:2px;overflow:hidden}
 .mcard .pctbar i{display:block;height:100%;border-radius:2px;background:currentColor}
 .mcard .pctlab{font-size:10px;font-weight:600;margin-top:4px;display:flex;justify-content:space-between;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mcard .chg .pctv.up{color:var(--up)}.mcard .chg .pctv.dn{color:var(--dn)}
+.mcard .pairgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
+.mcard .pairlab{font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcard .pairgrid .val{margin-top:1px}
+.mcard .pctband.dual{display:grid;grid-template-columns:1fr 1fr;padding:0;gap:1px;background:#e5e7eb}
+.mcard .pctband.dual .pctside{padding:5px 6px 6px;min-width:0}
+.mcard .pctband.dual .pctlab{font-size:9.5px;gap:3px}
+@media(max-width:640px){.mcard .pctband.dual .pctside{padding:4px 4px 5px}.mcard .pctband.dual .pctlab{font-size:9px}.mcard .pairgrid{gap:3px}}
 .mcard.hl{border-color:#93c5fd;box-shadow:0 0 0 1px #93c5fd inset}
 .panel{background:var(--card);border-radius:10px;padding:13px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:12px}
 .subgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -128,7 +136,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-height:1.7;padding:0 12px}
 @media(max-width:1200px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1100px){.ratio3{grid-template-columns:1fr}}
-@media(max-width:900px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.subgrid{grid-template-columns:1fr}.row2{grid-template-columns:1fr}}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.subgrid{grid-template-columns:1fr}.row2{grid-template-columns:1fr}}
 @media(max-width:820px){.brand{font-size:15px}.mcard .val{font-size:18px}.full{max-height:70vh}}
 @media(max-width:640px){
   .topbar-in{padding:8px 10px;gap:7px}
@@ -364,10 +372,14 @@ const CARDS = [
   { k: '创业额', kind: 'money' },
   { k: '科创额', kind: 'money' },
   { k: '全场涨跌比', kind: 'ratio', hl: true },
-  { k: '涨停', kind: 'int' },
-  { k: '跌停', kind: 'int', inv: true },   // 反向指标：数值越大越弱
-  { k: '强力', kind: 'int', label: '强势≥7%' },
-  { k: '极弱', kind: 'int', label: '极弱≤-7%', inv: true },   // 反向指标：数值越大越弱
+  { kind: 'pair', label: '涨停 / 跌停', items: [
+    { k: '涨停', short: '涨停', fixed: 'up', inv: false },
+    { k: '跌停', short: '跌停', fixed: 'dn', inv: true }
+  ] },
+  { kind: 'pair', label: '强势 ≥7% / 极弱 ≤-7%', items: [
+    { k: '强力', short: '强势≥7%', fixed: 'up', inv: false },
+    { k: '极弱', short: '极弱≤-7%', fixed: 'dn', inv: true }
+  ] },
   { k: '前15占比', kind: 'pct' }
 ];
 function cardValue(def, v) {
@@ -378,29 +390,63 @@ function cardValue(def, v) {
   if (def.kind === 'pct') return n.toFixed(2) + '%';
   return n.toFixed(2);
 }
-function cardDiff(def, d, pc) {
+function cardDiff(def, d) {
   if (isNil(d)) return '--';
   const n = Number(d), sg = n > 0 ? '+' : '';
   let s = sg + n.toFixed(2);
   if (def.kind === 'money') s = sg + n.toFixed(2) + '亿';
   else if (def.kind === 'int') s = sg + Math.round(n) + '家';
   else if (def.kind === 'pct') s = sg + n.toFixed(2) + 'pct';
-  return s + (fmtPctChange(pc) ? ' ' + fmtPctChange(pc) : '');
+  return s;
+}
+function pctChangeHtml(pc) {
+  const t = fmtPctChange(pc);
+  if (!t) return '';
+  const cls = pc > 0 ? 'up' : (pc < 0 ? 'dn' : '');
+  return ` <span class="pctv ${cls}">${t}</span>`;
+}
+function renderPairCard(def, p, i, row) {
+  const cols = def.items.map(it => {
+    const key = p + it.k, v = row[key], d = diffOf(i, key), pct = pctOf(i, key), tier = pctTier(pct, it.inv);
+    let dc = isNil(d) ? '' : (d > 0 ? 'up' : (d < 0 ? 'dn' : ''));
+    if (it.inv && dc) dc = dc === 'up' ? 'dn' : 'up';   // 跌停/极弱：增加利空(绿)、减少利好(红)
+    const w = Math.max(0, Math.min(100, pct == null ? 0 : pct));
+    return { it, key, v, d, pct, tier, dc, w };
+  });
+  return `<div class="mcard">
+    <div class="lab">${def.label}</div>
+    <div class="pairgrid">${cols.map(c => `
+      <div class="pcol">
+        <div class="pairlab">${c.it.short}</div>
+        <div class="val ${c.it.fixed || ''}">${cardValue({ kind: 'int' }, c.v)}</div>
+        <div class="chg ${c.dc}">较前日 ${cardDiff({ kind: 'int' }, c.d)}</div>
+      </div>`).join('')}
+    </div>
+    <div class="pctband dual">${cols.map(c => `
+      <div class="pctside" style="background:${c.tier.bg};color:${c.tier.fg}">
+        <div class="pctbar"><i style="width:${c.w}%"></i></div>
+        <div class="pctlab"><span>${c.pct == null ? '--' : c.pct.toFixed(0) + '%'}</span><span>${c.tier.txt}</span></div>
+      </div>`).join('')}
+    </div>
+  </div>`;
 }
 function renderCards(mode, sfx) {
   const p = mode === 'auction' ? '竞价_' : '收盘_';
   const i = state.cur, row = ROWS[i];
   $('#g' + sfx).innerHTML = CARDS.map(def => {
+    if (def.kind === 'pair') return renderPairCard(def, p, i, row);
     const key = p + def.k, v = row[key], d = diffOf(i, key), pct = pctOf(i, key);
     const pc = pctChangeOf(i, key), tier = pctTier(pct, def.inv);
     let dc = isNil(d) ? '' : (d > 0 ? 'up' : (d < 0 ? 'dn' : ''));
-    if (def.inv && dc) dc = dc === 'up' ? 'dn' : 'up';   // 跌停/极弱：增加利空(绿)、减少利好(红)
+    if (def.inv && dc) dc = dc === 'up' ? 'dn' : 'up';
+    // 全场涨跌比按阈值着色：<1 绿，>=1 红；其余卡片主值仍按较前日增减着色
+    const valCls = def.kind === 'ratio' ? (isNil(v) ? '' : (Number(v) >= 1 ? 'up' : 'dn')) : dc;
     const label = def.label || def.k;
     const w = Math.max(0, Math.min(100, pct == null ? 0 : pct));
     return `<div class="mcard ${def.hl ? 'hl' : ''}">
       <div class="lab">${label}</div>
-      <div class="val ${dc}">${cardValue(def, v)}</div>
-      <div class="chg ${dc}">较前日 ${cardDiff(def, d, pc)}</div>
+      <div class="val ${valCls}">${cardValue(def, v)}</div>
+      <div class="chg ${dc}">较前日 ${cardDiff(def, d)}${pctChangeHtml(pc)}</div>
       <div class="pctband" style="background:${tier.bg};color:${tier.fg}">
         <div class="pctbar"><i style="width:${w}%"></i></div>
         <div class="pctlab"><span>窗口分位 ${pct == null ? '--' : pct.toFixed(0) + '%'}</span><span>${tier.txt}</span></div>
@@ -864,9 +910,10 @@ function renderNote() {
       <li><code>*涨跌幅</code> 原表已是百分数（如 -0.29 显示为 -0.29%）；<code>*增减幅</code> 原表为小数，页面按 ×100% 显示；<code>*_diff</code> 保留原单位（额类为亿元，家数为家）。</li>
       <li>心法列（溢价 / 赚钱 / 承接）原表为百分点，保留符号；空值显示 <code>--</code>，表示缺失或未采集，<b>不是 0</b>。</li>
       <li><b>反向指标</b>（跌停、极弱）：数值/分位越高越弱，颜色与档位词反向处理——环比增加显示绿、减少显示红；窗口分位高分位=冰点（绿）、低分位=强势（红）。其余指标仍为增加红、减少绿。</li>
-      <li>红涨绿跌：涨跌幅、溢价、diff 等按正负着色；涨跌比 ≥1 标红、&lt;1 标绿；卡片环比颜色仅表示数值较前日增加（红）或减少（绿），不代表好坏。</li>
+      <li>红涨绿跌：涨跌幅、溢价、diff 等按正负着色；<b>全场涨跌比</b>卡片主值 &lt;1 标绿、≥1 标红；卡片“较前日”里的<b>百分比</b>按自身正负着色（正红负绿）；环比数值仅表示较前日增加（红）或减少（绿），不代表好坏。</li>
       <li>“窗口分位”= 当前值在最近 ${WIN} 个交易日（含所选交易日）窗口内的百分位（越大越靠区间上沿）；“全样本”= 本页 ${ROWS.length} 日。</li>
       <li><b>卡片环比百分比</b>：括号里的百分比 =（当日值 − 前日值）÷ |前日值| × 100%，与 v3.8 看板“增减幅”同口径；前日为 0 或缺失时不显示百分比，涨跌家数类超过 ±999% 截断显示为 ±999%+。</li>
+      <li><b>合并卡片</b>：涨停 / 跌停合并为一张卡片，强势≥7% / 极弱≤-7% 合并为一张卡片；两列分别显示数值、较前日变化（不计算百分比）和各自窗口分位条。</li>
       <li><b>窗口分位冷热配色</b>（同 v3.8）：≥80% 强势（红底）、60–80% 偏强（黄底）、40–60% 中性（灰底）、20–40% 偏弱（蓝底）、≤20% 冰点（绿底）；分位条长度 = 分位数值，颜色随档位变化。该配色只表示当前值在近 ${WIN} 日区间中的相对位置，不构成买卖判断。</li>
     </ul>
     <h4>日期导航</h4>

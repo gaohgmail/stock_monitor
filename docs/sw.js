@@ -1,5 +1,5 @@
 /* A股情绪看板 PWA Service Worker：网络优先，断网回退最近一次缓存（同源，适配 /stock_monitor/ 子路径） */
-const CACHE = 'stock-monitor-pages-v2-20261229-unified';
+const CACHE = 'stock-monitor-pages-v2-20261229-cards';
 const CORE = [
   './',
   './index.html',
