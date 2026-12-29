@@ -294,7 +294,7 @@ auction_virtual/README.md                    # 数据说明副本
 
 - 正式流程 `Stock Monitor Task` 在 09:25 竞价快照更新并推送 HF 后，若 `AUCTION_UPDATED == 1`，在触发 `Compute Sentiment` 之后追加采集步骤并上传 HF；
 - 与情绪计算、Pages 部署并行，不阻塞页面更新；失败只发钉钉通知；
-- 采集约 0.02–0.03 秒/只：500 只约 13 秒，1000 只约 26 秒；
+- 实测 GitHub Actions 采集 425 只耗时约 101 秒（约 0.24 秒/只，主要受行情服务器网络往返影响），1000 只约 4 分钟；
 - 独立 workflow `Auction Virtual Collect` 支持手动补采（可指定日期和最多只数）。
 
 ## 七、目录与关键文件
