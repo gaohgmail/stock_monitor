@@ -933,7 +933,10 @@ function renderNote() {
 
 /* ===== 页面控制 ===== */
 function updateBanner() {
-  let t = '总览 · 收盘 + 竞价';
+  const row = ROWS[state.cur] || {};
+  const hasClose = !isNil(row['收盘_总额']) || !isNil(row['收盘_全场涨跌比']);
+  const hasAuction = !isNil(row['竞价_总额']) || !isNil(row['竞价_全场涨跌比']);
+  let t = !hasClose && hasAuction ? '总览 · 竞价（今日收盘尚未生成）' : '总览 · 收盘 + 竞价';
   if (state.page === 'p2') t = '情绪分位 · ' + (state.pctMode === 'auction' ? '竞价' : '收盘');
   else if (state.page === 'p3') t = '全字段明细 · 69 列总表';
   else if (state.page === 'p4') t = '口径说明';
@@ -943,7 +946,10 @@ function render() {
   const row = ROWS[state.cur], dt = row['日期'];
   // 当日只有竞价、收盘尚未计算时，隐藏收盘卡片区块；趋势图保持显示（2026-12-28）
   const hasClose = !isNil(row['收盘_总额']) || !isNil(row['收盘_全场涨跌比']);
+  const hasAuction = !isNil(row['竞价_总额']) || !isNil(row['竞价_全场涨跌比']);
   $('#closeOverview').style.display = hasClose ? '' : 'none';
+  // 当日收盘尚未生成、仅有竞价时，情绪分位页自动切到竞价口径
+  if (!hasClose && hasAuction) state.pctMode = 'auction';
   $('#dateSel').value = dt;
   $('#banDate').textContent = dt;
   $('#banRange').textContent = ROWS[0]['日期'] + ' ~ ' + ROWS[ROWS.length - 1]['日期'] + '（' + ROWS.length + '日）';
