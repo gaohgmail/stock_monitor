@@ -120,6 +120,18 @@ jobs:
             https://api.github.com/repos/gaohgmail/stock_monitor/actions/workflows/compute_sentiment.yml/dispatches \
             -d '{"ref":"main"}'
 
+      # 2026-12-29 新增：09:25 竞价快照落盘后，顺带拉候选池的竞价虚拟撮合（09:15-09:24）
+      # - 独立存储到 GAOH17/stock-monitor-intraday 的 auction_virtual/YYYY-MM-DD/，不碰主数据仓
+      # - 放在触发 Compute Sentiment 之后，和情绪计算/Pages 部署并行，不阻塞页面更新
+      - name: Collect auction virtual matching (candidate pool)
+        if: env.AUCTION_UPDATED == '1'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PYTHONPATH: /home/runner/.local/lib/python3.10/site-packages
+        run: |
+          python -m pip install --user -q tdx-python huggingface_hub
+          python scripts/collect_auction_virtual.py --data-root data --upload
+
       - name: DingTalk notify on failure
         if: failure()
         run: |

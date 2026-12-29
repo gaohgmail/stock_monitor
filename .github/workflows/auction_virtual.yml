@@ -1,0 +1,70 @@
+name: Auction Virtual Collect
+
+# 竞价虚拟撮合（09:15–09:24）独立采集流水线
+#   - 正式流程：Stock Monitor Task 在 09:25 竞价数据更新后自动追加采集（run_script.yml）
+#   - 本流水线用于手动补采/测试：workflow_dispatch 或外部 repository_dispatch(type=auction_virtual)
+#   - 数据存 HF GAOH17/stock-monitor-intraday: auction_virtual/YYYY-MM-DD/{sequence.csv.gz,summary.csv,candidates.csv}
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: '采集日期 YYYY-MM-DD（留空=北京时间今天）'
+        required: false
+        type: string
+        default: ''
+      max_candidates:
+        description: '最多采集只数（默认 1000）'
+        required: false
+        type: string
+        default: '1000'
+  repository_dispatch:
+    types: [auction_virtual]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auction-virtual
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Clone data repo (HuggingFace) into data/
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          git clone --depth 1 "https://GAOH17:${HF_TOKEN}@huggingface.co/datasets/GAOH17/stock-monitor-data" data
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install -q --upgrade pip
+          pip install -q tdx-python huggingface_hub
+
+      - name: Collect auction virtual matching
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          ARGS="--data-root data --out-root auction_virtual_out --upload"
+          if [ -n "${{ inputs.date }}" ]; then ARGS="$ARGS --date ${{ inputs.date }}"; fi
+          if [ -n "${{ inputs.max_candidates }}" ]; then ARGS="$ARGS --max-candidates ${{ inputs.max_candidates }}"; fi
+          echo "python scripts/collect_auction_virtual.py $ARGS"
+          python scripts/collect_auction_virtual.py $ARGS
+
+      - name: DingTalk notify on failure
+        if: failure()
+        run: |
+          MSG="【股票分析之Github】❌ 竞价虚拟撮合采集 失败\n- 时间: $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M:%S')\n- 详情: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          curl -sS "https://oapi.dingtalk.com/robot/send?access_token=${{ secrets.DINGTALK_TOKEN }}" \
+            -H 'Content-Type: application/json' \
+            -d "{\"msgtype\":\"text\",\"text\":{\"content\":\"$MSG\"}}"

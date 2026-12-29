@@ -245,55 +245,57 @@ python3 -m http.server 8000
 5. 盘中 09:25 竞价数据通常约 **09:27:35** 后上线，收盘数据约在 15:40 触发后 2–3 分钟上线；
 6. 如果收盘尚未生成，总览只显示竞价，收盘卡片显示 `--` 是正常现象。
 
-## 六、竞价虚拟撮合数据（扩展方案，尚未接入正式流水线）
+## 六、竞价虚拟撮合数据（已接入正式流水线）
 
-> 当前正式流水线还没有每日采集虚拟撮合序列；以下为已验证的接入方案。
+> 详细字段、下载、读取和拼接示例见独立文档 **`docs/竞价虚拟撮合数据说明.md`**。
 
-### 1. 接口与能力
+### 1. 接口与数据口径
 
-- 工具：`tdx-python`（非官方通达信行情 SDK）；
-- 接口：`client.get_call_auction(code)`；
-- 返回：单只股票当日 **09:15–09:24:57** 的虚拟撮合序列，字段 `time / price / match / unmatched / flag`；
-- 一次只能传一只股票；
-- 09:25 后仍可拉当天完整序列；不支持指定历史日期；
-- 09:25:00/09:25:03 的最终开盘撮合结果不在虚拟序列里，应使用现有 09:25:10 后全市场竞价快照，有效窗口为 **09:25:03–09:29:59**，09:30 后进入连续竞价。
+- 数据来源：`tdx-python`（非官方通达信行情 SDK）的 `get_call_auction(code)`；
+- 返回单只股票当日 **09:15–09:24:57** 的虚拟撮合序列（每条约 9 秒一条，普通 50–70 条），字段 `time / price / match / unmatched / flag`；
+- 一次只能查一只股票；09:25 后仍可拉当天完整序列，但不支持指定历史日期，次日会切换为新交易日数据；
+- **不包含 09:25:00 / 09:25:03 的最终开盘撮合**；最终开盘结果仍沿用现有 09:25 全市场竞价快照（`data/auction/YYYY-MM-DD_竞价行情.csv`，有效窗口 09:25:03–09:29:59）。
 
-### 2. 建议的候选池
+### 2. 存储位置
 
-不要全市场 5500 只全拉，建议按信号筛选，普通日约 300–600 只：
+HF 数据集 `GAOH17/stock-monitor-intraday`（私有，需 HF_TOKEN）：
 
-| 股票池 | 建议阈值 |
-|---|---|
-| 昨日涨停 / 跌停 / 连板 | 全部 |
-| 昨日炸板 / 大幅回撤 | 全部或回撤≥5% |
-| 昨日成交额 Top100–200 | 100–200 只 |
-| 大市值异动 | 流通市值≥300亿且竞价涨跌幅绝对值≥2% |
-| 量比异动 | 竞价量比≥3，≥5 为强异动 |
-| 全市场竞价异动 | 竞价涨跌幅绝对值≥7%（涨跌都算） |
-| 竞价成交额 Top100 | 100 只左右 |
-| 竞价涨跌停 / 一字板 | 全部 |
-| 其他 | 近5日涨停/跌停过、热门板块龙头 |
+```text
+auction_virtual/YYYY-MM-DD/sequence.csv.gz   # 逐条虚拟撮合序列
+auction_virtual/YYYY-MM-DD/summary.csv       # 每只股票汇总 + 入池原因
+auction_virtual/YYYY-MM-DD/candidates.csv    # 候选池清单
+auction_virtual/README.md                    # 数据说明副本
+```
 
-剔除 ST/*ST、退市整理、新股/次新前5日、停牌无撮合股票；北交所单独统计。
+### 3. 候选池规则（已实现）
 
-### 3. 存储与拼接原则
+不拉全市场，只拉有信号股票，普通日约 300–600 只，极端日最多 1000 只（按优先级截断）：
 
-推荐“**分开存，使用时再拼接**”：
+- 昨日涨停 / 跌停 / 炸板；
+- 昨日成交额 Top200；
+- 近 5 个交易日涨跌停过；
+- 当日竞价涨跌幅绝对值 ≥7%；
+- 当日竞价量比 ≥3；
+- 当日竞价成交额 Top100；
+- 流通市值 ≥300 亿且竞价涨跌幅绝对值 ≥2%；
+- 当日竞价涨停 / 跌停。
 
-- 虚拟撮合序列：存 HF `GAOH17/stock-monitor-intraday` → `auction_virtual/YYYY-MM-DD.csv.gz`；
-- 09:25 最终撮合快照：沿用现有盘中竞价行情，不重复拉；
-- 不把 55 条序列塞进情绪总表或每日竞价 CSV；
-- 需要分析或展示时，按 `日期 + 股票代码` 关联：
-  - 虚拟序列汇总字段：首条/末条价、末条匹配量、最大未匹配量、条数、匹配价变化；
-  - 最终竞价结果：沿用 09:25 快照的现价、成交额、量比等。
-- 这样失败互不影响，结构清晰，也不会重复计算。
+剔除 ST/*ST、退市整理、N/C 开头新股次新；北交所保留但单独统计。
 
-### 4. 流程放置建议
+### 4. 与 09:25 最终撮合的关系
 
-- 不放在主竞价流程之前阻塞 Pages；
-- 推荐在现有 `Stock Monitor Task` 触发 `Compute Sentiment` 之后，追加并行/独立步骤采集虚拟序列并上传 HF；
-- 500 只顺序调用约 13 秒，1000 只约 26 秒，与 Pages 部署并行，不影响主流程；
-- 也可拆成独立 workflow，但会多一次 workflow 启动开销。
+**分开存，使用时按「日期 + 代码」关联**：
+
+- 虚拟序列只保留过程数据，不塞进情绪总表或每日竞价 CSV；
+- 09:25 最终快照继续走现有 `data/auction/`；
+- 需要分析时用 pandas 按 `代码` merge，补上首末价、匹配价变化、最大未匹配量、末未匹配量等列即可。
+
+### 5. 自动流程与耗时
+
+- 正式流程 `Stock Monitor Task` 在 09:25 竞价快照更新并推送 HF 后，若 `AUCTION_UPDATED == 1`，在触发 `Compute Sentiment` 之后追加采集步骤并上传 HF；
+- 与情绪计算、Pages 部署并行，不阻塞页面更新；失败只发钉钉通知；
+- 采集约 0.02–0.03 秒/只：500 只约 13 秒，1000 只约 26 秒；
+- 独立 workflow `Auction Virtual Collect` 支持手动补采（可指定日期和最多只数）。
 
 ## 七、目录与关键文件
 
@@ -307,6 +309,9 @@ python3 -m http.server 8000
 | `.github/workflows/compute_sentiment.yml` | 情绪总表计算 |
 | `.github/workflows/pages_deploy.yml` | Pages 构建与部署 |
 | `.github/workflows/intraday_collect.yml` | 盘中 1 分钟快照采集 |
+| `.github/workflows/auction_virtual.yml` | 竞价虚拟撮合独立补采/手动触发 |
+| `scripts/collect_auction_virtual.py` | 竞价虚拟撮合候选池筛选、采集与 HF 上传 |
+| `docs/竞价虚拟撮合数据说明.md` | 虚拟撮合字段、下载、使用、拼接说明 |
 | `analysis_results/market_daily/daily_sentiment_trend.csv` | 情绪总表（69 列） |
 | `scripts/compute_sentiment.py` | 情绪总表生成脚本 |
 | `scripts/intraday_collect.py` | 盘中行情与 09:25 最终竞价快照采集 |
@@ -319,11 +324,36 @@ python3 -m http.server 8000
 4. 修改策略口径、阈值、评分规则前先确认，再提交；
 5. 发布后查看 Actions 的 `pages_deploy.yml` 是否成功，并用带时间戳的地址验证线上数据；
 6. 本文档同步存放于三个仓库：
-   - GitHub：`docs/软件操作说明.md`
-   - CNB：`docs/软件操作说明.md`
-   - GitCode：`docs/软件操作说明.md`
+   - GitHub：`docs/A股情绪看板_stock_monitor_软件操作说明.md`
+   - CNB：`docs/A股情绪看板_stock_monitor_软件操作说明.md`
+   - GitCode：`docs/A股情绪看板_stock_monitor_软件操作说明.md`
 
-## 九、快速检查清单
+## 九、常见问题
+
+### 1. GitHub Pages 能直接读取云效、GitCode 等国内仓库的文件吗？
+
+- Pages 页面是浏览器里的纯静态前端，**只能 `fetch` 公开且响应头允许跨域（CORS）的 URL**；
+- 私有云效仓库 / 私有 GitCode 仓库需要令牌，但**令牌不能放在前端页面**（会被任何人看到），所以 Pages 不能直接读私有仓库；
+- 公开 GitCode 仓库的 raw 地址是否可被 Pages 直接读取，取决于对方域名是否返回 `Access-Control-Allow-Origin`，需要实际用 `curl -I -H 'Origin: https://gaohgmail.github.io'` 验证；不能默认认为可用；
+- 云效仓库的公开 raw 地址与 CORS 同样需要具体验证；
+- **推荐方案**：需要读国内仓库/私有数据时，在 GitHub Actions 构建阶段用 Secrets 拉取并写入 Pages artifact（或在 Actions 里生成静态 JSON/CSV 一起发布），浏览器只读同源 `https://gaohgmail.github.io/stock_monitor/...`，既安全又不受 CORS 影响。
+
+### 2. 为什么 GitHub 推送情绪总表感觉那么慢？
+
+以 2026-12-29 09:25 竞价流程实测为例：
+
+| 阶段 | 耗时 |
+|---|---|
+| 外部 cron 触发 → workflow 创建 | 约 8 秒 |
+| 环境准备（checkout/clone HF/setup） | 约 26 秒 |
+| `main.py` 采集并写入数据 | 约 40 秒 |
+| git commit + push 到 HF | 约 1 秒 |
+| 推送 HF 后触发 `Compute Sentiment` | 09:26:22 → 09:26:52，约 30 秒 |
+| 触发 Pages 部署 | 09:26:48 → 09:27:35，约 48–56 秒 |
+
+从触发到 Pages 上线合计约 **2 分 27 秒**。慢的不是 git push 本身（约 1 秒），而是 **GitHub Actions 启动排队、clone HF 数据仓、单独一次 Compute Sentiment 工作流、以及 Pages 构建部署**；虚拟撮合采集已经放到触发 Pages 之后并行执行，不会再额外拖慢页面。
+
+## 十、快速检查清单
 
 - [ ] 页面能打开，日期下拉/◀▶可用
 - [ ] 顶部 ⟳ 能强制刷新
