@@ -201,7 +201,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     <span><span class="dot"></span><b id="banTitle">总览 · 收盘 + 竞价</b></span>
     <span>数据日期：<b id="banDate">--</b></span>
     <span>区间：<b id="banRange">--</b></span>
-    <span>数据生成：<b id="banUpd">--</b></span>
+    <span>源文件更新：<b id="banUpd">--</b></span>
   </div>
 </div>
 
@@ -805,7 +805,7 @@ function scrollDetailToSelected() {
 function renderNote() {
   $('#noteBox').innerHTML = `
     <h4>数据来源</h4>
-    <p>本页数据来自构建时生成的 <code>data.json</code>（由 GitHub Actions 从情绪总表生成并随 Pages artifact 部署，不提交进 Git 仓库）：共 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，不联网计算、不写数据。</p>
+    <p>本页直接读取随 Pages artifact 同源部署的情绪总表 <code>daily_sentiment_trend.csv</code>（由 GitHub Actions 原样复制，不转 JSON、不提交进 Git 仓库）：共取最近 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，仅在浏览器内解析计算、不写回数据。</p>
     <h4>总表 69 列结构</h4>
     <ul>
       <li><b>日期</b>：1 列</li>
@@ -869,7 +869,7 @@ function render() {
   const fprev = $('#fPrevBtn'), fnext = $('#fNextBtn');
   if (fprev) fprev.disabled = state.cur <= 0;
   if (fnext) fnext.disabled = state.cur >= ROWS.length - 1;
-  $('#foot').innerHTML = `A股情绪总表 · GitHub Pages 静态只读 · 可安装到桌面/主屏幕 · 数据源 data.json（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 数据生成 ${esc(DATA.updated || '--')}`;
+  $('#foot').innerHTML = `A股情绪总表 · GitHub Pages 静态只读 · 可安装到桌面/主屏幕 · 数据源 daily_sentiment_trend.csv（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 源文件更新 ${esc(DATA.updated || '--')}`;
 }
 function syncDateOptions() {
   const sel = $('#dateSel'), groups = [], map = {};
@@ -1042,18 +1042,62 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
 }
 
-fetch('./data.json' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now())))
-  .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-  .then(d => {
-    DATA = d;
-    ROWS = (d.series || []).map(r => Object.assign({ '日期': r.date }, r));   // data.json 的日期键叫 date，统一成 日期
-    ORIG_COLS = ['日期', ...Object.keys(ROWS[ROWS.length - 1] || {}).filter(k => k !== 'date' && k !== '日期')];
+function parseCSVText(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const rows = []; let row = [], field = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+      else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { row.push(field); field = ''; }
+    else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+    else if (ch !== '\r') field += ch;
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+function parseSentimentCSV(text) {
+  const table = parseCSVText(text);
+  if (!table.length) return { cols: [], rows: [] };
+  const header = table[0].map(x => x.trim());
+  const rows = [];
+  for (let r = 1; r < table.length; r++) {
+    const cells = table[r];
+    if (!cells.length || !String(cells[0] || '').trim()) continue;
+    const obj = {};
+    header.forEach((k, i) => {
+      const raw = String(cells[i] == null ? '' : cells[i]).trim();
+      if (k === '日期') { obj[k] = raw; return; }
+      if (raw === '') { obj[k] = null; return; }
+      if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
+        const n = Number(raw); obj[k] = Number.isFinite(n) ? n : raw;
+      } else obj[k] = raw;
+    });
+    rows.push(obj);
+  }
+  const filtered = rows.filter(r => !isNil(r['收盘_全场涨跌比']) || !isNil(r['竞价_全场涨跌比']));
+  return { cols: header, rows: filtered.slice(-60) };
+}
+fetch('./daily_sentiment_trend.csv' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now())))
+  .then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const lm = r.headers.get('last-modified');
+    return r.text().then(text => ({ text, lm }));
+  })
+  .then(({ text, lm }) => {
+    const parsed = parseSentimentCSV(text);
+    ROWS = parsed.rows;
+    ORIG_COLS = parsed.cols;
+    if (!ROWS.length) throw new Error('情绪总表无可用数据');
+    DATA = { updated: lm ? new Date(lm).toISOString().replace('.000Z', 'Z') : ROWS[ROWS.length - 1]['日期'] };
     GROUPS = buildGroups();
     state.cur = ROWS.length - 1;
     syncDateOptions(); bind(); render(); renderNote();
     const tabParam = new URLSearchParams(location.search).get('tab');
     if (tabParam && document.querySelector('#tabs .tab[data-page="' + tabParam + '"]')) showPage(tabParam);
-    $('#banUpd').textContent = (d.updated || '--').replace('T', ' ').replace('Z', ' UTC');
+    $('#banUpd').textContent = (DATA.updated || '--').replace('T', ' ').replace('Z', ' UTC');
     document.title = `A股情绪总表 · ${ROWS[state.cur]['日期']}`;
   })
   .catch(e => { document.body.insertAdjacentHTML('beforeend', '<div style="padding:20px;color:#b91c1c">数据加载失败：' + esc(e) + '</div>'); });

@@ -1,5 +1,5 @@
 /* A股情绪看板 PWA Service Worker：网络优先，断网回退最近一次缓存（同源，适配 /stock_monitor/ 子路径） */
-const CACHE = 'stock-monitor-pages-v2-20261229';
+const CACHE = 'stock-monitor-pages-v2-20261229-csv';
 const CORE = [
   './',
   './index.html',
@@ -16,8 +16,8 @@ self.addEventListener('install', event => {
     const cache = await caches.open(CACHE);
     await cache.addAll(CORE);
     try {
-      const r = await fetch('./data.json', { cache: 'no-store' });
-      if (r && r.ok) await cache.put('./data.json', r.clone());
+      const r = await fetch('./daily_sentiment_trend.csv', { cache: 'no-store' });
+      if (r && r.ok) await cache.put('./daily_sentiment_trend.csv', r.clone());
     } catch (_) {}
     await self.skipWaiting();
   })());
@@ -39,13 +39,13 @@ self.addEventListener('fetch', event => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const isData = url.pathname.endsWith('/data.json');
+    const isData = url.pathname.endsWith('/daily_sentiment_trend.csv');
     const isNav = req.mode === 'navigate';
     try {
       const resp = await fetch(req);
       if (resp && resp.ok) {
         if (isData) {
-          await cache.put('./data.json', resp.clone());
+          await cache.put('./daily_sentiment_trend.csv', resp.clone());
         } else if (isNav) {
           await cache.put('./index.html', resp.clone());
         } else if (url.pathname.endsWith('/index.html') || url.pathname.endsWith('/manifest.webmanifest') || url.pathname.includes('/icons/')) {
@@ -55,7 +55,7 @@ self.addEventListener('fetch', event => {
       return resp;
     } catch (_) {
       if (isData) {
-        const c = await cache.match('./data.json');
+        const c = await cache.match('./daily_sentiment_trend.csv');
         if (c) return c;
       }
       if (isNav) {

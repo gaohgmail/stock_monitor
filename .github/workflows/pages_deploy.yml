@@ -1,9 +1,9 @@
-name: Deploy GitHub Pages (artifact, data built at deploy time)
+name: Deploy GitHub Pages (artifact, 直接读取情绪总表 CSV)
 
-# 2026-12-27: GitHub Pages 改为 Actions artifact 部署：
-# - 仓库里只保留 docs/index.html，不再提交 docs/data.json；
-# - 部署时在 runner 里从情绪总表生成 _site/data.json，随 artifact 上传，
-#   页面与数据同源（github.io），不依赖国内直连 HuggingFace，也不增加 Git 数据量。
+# 2026-12-29: GitHub Pages 改为直接读取情绪总表 CSV：
+# - 仓库里只保留 docs/index.html，不提交数据文件；
+# - 部署时把情绪总表原样复制为 _site/daily_sentiment_trend.csv，随 artifact 上传，
+#   页面与数据同源（github.io），不转 JSON、不依赖国内直连 HuggingFace，也不增加 Git 数据量。
 on:
   push:
     branches: [main]
@@ -36,42 +36,15 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Build _site (index.html + data.json, no Git commit)
+      - name: Build _site (index.html + 情绪总表 CSV, no Git commit)
         run: |
           python - <<'PY'
-          import csv, io, json, datetime, os, shutil
+          import csv, io, os, shutil
           SRC = 'analysis_results/market_daily/daily_sentiment_trend.csv'
           SITE = '_site'
-          KEEP = 60
-          def num(s):
-              if s is None or not s.strip():
-                  return None
-              try:
-                  v = float(s)
-                  return int(v) if v == int(v) else round(v, 4)
-              except ValueError:
-                  return None
-          with io.open(SRC, 'r', encoding='utf-8-sig', newline='') as f:
-              rows = list(csv.DictReader(f))
-          # 2026-12-28: 竞价先出、收盘未计算时也保留当日行（收盘字段为空由页面显示 --）
-          rows = [r for r in rows if ((r.get('收盘_全场涨跌比') or '').strip() or (r.get('竞价_全场涨跌比') or '').strip())][-KEEP:]
-          series = []
-          for r in rows:
-              item = {}
-              for k, v in r.items():
-                  item[k] = v if k == '日期' else num(v)
-              item['date'] = item.pop('日期')
-              series.append(item)
-          doc = {
-              'updated': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-              'days': len(series),
-              'latest': series[-1] if series else {},
-              'series': series,
-          }
           if os.path.isdir(SITE):
               shutil.rmtree(SITE)
           os.makedirs(SITE, exist_ok=True)
-          # 复制 docs 下全部静态资源（HTML/manifest/sw/icons），data.json 由构建临时生成
           for name in os.listdir('docs'):
               if name == 'data.json':
                   continue
@@ -81,10 +54,11 @@ jobs:
                   shutil.copytree(src, dst)
               else:
                   shutil.copy2(src, dst)
-          with io.open(os.path.join(SITE, 'data.json'), 'w', encoding='utf-8', newline='\n') as f:
-              json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
-              f.write('\n')
-          print('pages site built:', doc['days'], 'days, latest', doc['latest'].get('date'))
+          shutil.copy2(SRC, os.path.join(SITE, 'daily_sentiment_trend.csv'))
+          with io.open(SRC, 'r', encoding='utf-8-sig', newline='') as f:
+              rows = list(csv.DictReader(f))
+          rows = [r for r in rows if ((r.get('收盘_全场涨跌比') or '').strip() or (r.get('竞价_全场涨跌比') or '').strip())]
+          print('pages site built: CSV copied, total', len(rows), 'rows, latest', rows[-1].get('日期') if rows else '--')
           PY
 
       - name: Configure Pages
