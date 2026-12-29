@@ -83,8 +83,25 @@ def is_excluded(name: str) -> bool:
 
 
 def resolve_dir(root: Path, kind: str) -> Path:
-    """兼容 HF clone 根目录 / data 子目录 / 本地 CNB data 仓目录多种布局。"""
-    candidates = [root / "data" / kind, root / kind, root / "raw" / kind]
+    """兼容多种目录布局：
+    - HF 主数据仓 clone 到 data/ 后为 data/raw 平铺文件（*_收盘行情.csv / *_竞价行情.csv）
+    - CNB data 分支 / 本地数据仓为 data/close、data/auction
+    - 其他：root/close、root/auction 或 root/raw/{kind}
+    """
+    candidates = [
+        root / "data" / kind,
+        root / kind,
+        root / "raw" / kind,
+        root / "raw",
+        root / "data" / "raw",
+    ]
+    keyword = "收盘" if kind == "close" else "竞价"
+    for p in candidates:
+        if p.is_dir() and any(p.glob(f"*_{keyword}行情.csv")):
+            return p
+    for p in candidates:
+        if p.is_dir() and p.name == kind:
+            return p
     for p in candidates:
         if p.is_dir():
             return p
