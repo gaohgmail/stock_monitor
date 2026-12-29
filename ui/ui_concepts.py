@@ -741,6 +741,9 @@ def _build_auction_surge_list(date_str: str) -> pd.DataFrame:
     # 剔除低开 3 个点及以上（竞价涨幅 <= -3%）
     df['竞价涨幅'] = pd.to_numeric(df['竞价涨幅'], errors='coerce')
     df = df[df['竞价涨幅'] > -3.0].copy()
+    # 剔除 ST / *ST 股票
+    if '股票简称' in df.columns:
+        df = df[~df['股票简称'].astype(str).str.upper().str.contains('ST', na=False)].copy()
     if df.empty:
         return pd.DataFrame()
 
@@ -812,11 +815,11 @@ def _render_auction_surge_list(target_date: datetime):
     st.markdown("##### ⚡ 竞价突发放量个股")
     df = _build_auction_surge_list(date_str)
     if df.empty:
-        st.info("当日暂无符合条件的竞价突发放量个股（已剔除竞价涨幅 ≤ -3% 的低开股）")
+        st.info("当日暂无符合条件的竞价突发放量个股（已剔除竞价涨幅 ≤ -3% 的低开股及 ST 股）")
         return
     st.caption(
         f"共 {len(df)} 只 · 口径：竞价结构标签「突发放量」（竞价额/昨竞价额 ≥ 3 且竞价额 ≥ 100 万，已按优先级剔除连板/首板/昨日大涨大跌等）· "
-        "已剔除竞价涨幅 ≤ -3% 的低开股 · 历史涨停原因无记录留空 · 收盘未生成时收盘涨幅为空"
+        "已剔除竞价涨幅 ≤ -3% 的低开股及 ST 股 · 历史涨停原因无记录留空 · 收盘未生成时收盘涨幅为空"
     )
     st.dataframe(
         df,
