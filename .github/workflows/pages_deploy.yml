@@ -58,7 +58,28 @@ jobs:
           with io.open(SRC, 'r', encoding='utf-8-sig', newline='') as f:
               rows = list(csv.DictReader(f))
           rows = [r for r in rows if ((r.get('收盘_全场涨跌比') or '').strip() or (r.get('竞价_全场涨跌比') or '').strip())]
-          print('pages site built: CSV copied, total', len(rows), 'rows, latest', rows[-1].get('日期') if rows else '--')
+          # 兼容旧缓存页面：旧版 HTML 仍会请求 data.json，生成一份 60 日兼容文件避免 404；
+          # 新版页面直接读取 daily_sentiment_trend.csv，不读取此文件。
+          def num(s):
+              if s is None or not s.strip():
+                  return None
+              try:
+                  v = float(s)
+                  return int(v) if v == int(v) else round(v, 4)
+              except ValueError:
+                  return None
+          compat = []
+          for r in rows[-60:]:
+              item = {k: (v if k == '日期' else num(v)) for k, v in r.items()}
+              item['date'] = item.pop('日期')
+              compat.append(item)
+          import datetime as _dt, json as _json
+          doc = {'updated': _dt.datetime.now(_dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                 'days': len(compat), 'latest': compat[-1] if compat else {}, 'series': compat}
+          with io.open(os.path.join(SITE, 'data.json'), 'w', encoding='utf-8', newline='\n') as f:
+              _json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
+              f.write('\n')
+          print('pages site built: CSV copied, compat data.json, total', len(rows), 'rows, latest', rows[-1].get('日期') if rows else '--')
           PY
 
       - name: Configure Pages
