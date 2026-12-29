@@ -2,9 +2,18 @@ name: Update Concepts Daily
 
 on:
   schedule:
-    # 北京时间 19:43 (UTC 11:43)
+    # 北京时间 20:05（UTC 12:05）；单次触发内跑 3 趟（默认间隔 30 分钟 -> 约 20:05/20:35/21:05）
     - cron: '05 12 * * *'
-  workflow_dispatch: 
+  workflow_dispatch:
+    inputs:
+      concept_passes:
+        description: '所属概念下载趟数（默认 3；测试可设 1）'
+        required: false
+        default: '3'
+      concept_wait_minutes:
+        description: '趟间等待分钟数（默认 30；测试可设 0 或 1）'
+        required: false
+        default: '30'
   repository_dispatch:
     types: [concepts_update_trigger]
     
@@ -12,6 +21,7 @@ on:
 jobs:
   run-update-concepts:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
