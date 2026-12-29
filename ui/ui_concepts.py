@@ -9,7 +9,9 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from datetime import datetime
 
-from tools.config import COL
+from tools.config import COL, CALENDAR_PATH
+from tools.data_loader import read_market_data, load_concept_data
+from modules.analyzer_tags import build_auction_tags
 from core.service_layer import market_service, DataStatus
 
 
@@ -577,7 +579,8 @@ def _render_concept_table(df_concepts: pd.DataFrame, stage: str, target_date: da
             _show_stocks_popup(target_date, concept_name, stage)
     
     _render_concept_summary(df_concepts)
-    _render_concept_chart(df_concepts)
+    # 2026-12-29 按用户要求：去掉题材共振页面下方五个图（保留原函数备查，不再调用）。
+    # _render_concept_chart(df_concepts)
 
 
 def _render_stocks_table(df_stocks: pd.DataFrame, concept_name: str, stage: str, target_date: datetime):
@@ -693,6 +696,143 @@ def _render_stock_concepts(target_date: datetime, stock_code: str, stock_name: s
         column_config=col_config,
         height=250,
         hide_index=True
+    )
+
+
+# =============================================================================
+# 模块 6-B: 竞价突发放量个股列表（2026-12-29 新增）
+# =============================================================================
+
+def _code6_series(series: pd.Series) -> pd.Series:
+    return series.astype(str).str.replace(r'\D', '', regex=True).str.zfill(6)
+
+
+def _prev_calendar_date(date_str: str):
+    try:
+        cal = pd.read_csv(CALENDAR_PATH, dtype=str)
+        col = cal.columns[0]
+        dates = sorted(set(pd.to_datetime(cal[col], errors='coerce').dropna().dt.strftime('%Y-%m-%d')))
+        prev = [d for d in dates if d < date_str]
+        return prev[-1] if prev else None
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _build_auction_surge_list(date_str: str) -> pd.DataFrame:
+    """构造指定日期的竞价突发放量个股列表（已剔除竞价涨幅 <= -3% 的低开股）。"""
+    target_dt = datetime.strptime(date_str, '%Y-%m-%d')
+    prev_str = _prev_calendar_date(date_str)
+    if not prev_str:
+        return pd.DataFrame()
+    prev_dt = datetime.strptime(prev_str, '%Y-%m-%d')
+
+    try:
+        tags = build_auction_tags(target_dt, prev_dt)
+    except Exception:
+        return pd.DataFrame()
+    if tags is None or tags.empty or '竞价标签' not in tags.columns:
+        return pd.DataFrame()
+
+    df = tags[tags['竞价标签'] == '突发放量'].copy()
+    if df.empty:
+        return pd.DataFrame()
+
+    # 剔除低开 3 个点及以上（竞价涨幅 <= -3%）
+    df['竞价涨幅'] = pd.to_numeric(df['竞价涨幅'], errors='coerce')
+    df = df[df['竞价涨幅'] > -3.0].copy()
+    if df.empty:
+        return pd.DataFrame()
+
+    df['_code6'] = _code6_series(df[COL.CODE])
+
+    # 竞价成交额（元 -> 万元）
+    try:
+        auc = read_market_data(target_dt, '竞价行情')
+        if not auc.empty and COL.STD_AMOUNT in auc.columns:
+            a = auc[[COL.CODE, COL.STD_AMOUNT]].copy()
+            a['_code6'] = _code6_series(a[COL.CODE])
+            a[COL.STD_AMOUNT] = pd.to_numeric(a[COL.STD_AMOUNT], errors='coerce')
+            a = a.groupby('_code6', as_index=False)[COL.STD_AMOUNT].first()
+            df = df.merge(a.rename(columns={COL.STD_AMOUNT: '竞价额'}), on='_code6', how='left')
+            df['竞价额'] = df['竞价额'] / 1e4
+        else:
+            df['竞价额'] = float('nan')
+    except Exception:
+        df['竞价额'] = float('nan')
+
+    # 当日收盘涨跌幅（收盘尚未生成时为空）
+    try:
+        cdf = read_market_data(target_dt, '收盘行情')
+        if not cdf.empty and COL.PCT_CHG in cdf.columns:
+            c = cdf[[COL.CODE, COL.PCT_CHG]].copy()
+            c['_code6'] = _code6_series(c[COL.CODE])
+            c[COL.PCT_CHG] = pd.to_numeric(c[COL.PCT_CHG], errors='coerce')
+            c = c.drop_duplicates('_code6').set_index('_code6')[COL.PCT_CHG]
+            df['收盘涨幅'] = df['_code6'].map(c)
+        else:
+            df['收盘涨幅'] = float('nan')
+    except Exception:
+        df['收盘涨幅'] = float('nan')
+
+    # 所属概念 + 历史涨停原因（来自最新 metadata/所属概念.csv，每日 20:05 更新；无历史涨停则留空）
+    df['所属概念'] = ''
+    df['历史涨停原因'] = ''
+    try:
+        concept_df = load_concept_data(target_dt)
+        if not concept_df.empty:
+            c = concept_df.copy()
+            c['_code6'] = _code6_series(c[COL.CODE])
+            c = c.drop_duplicates('_code6')
+            c2 = pd.DataFrame({'_code6': c['_code6']})
+            c2['所属概念'] = c[COL.CONCEPT].fillna('') if COL.CONCEPT in c.columns else ''
+            reason_col = next((x for x in ['历史涨停原因类别', '涨停原因类别'] if x in c.columns), None)
+            c2['历史涨停原因'] = c[reason_col].fillna('') if reason_col else ''
+            df = df.drop(columns=['所属概念', '历史涨停原因']).merge(c2, on='_code6', how='left')
+    except Exception:
+        pass
+
+    out = pd.DataFrame({
+        '代码': df['_code6'],
+        '简称': df.get('股票简称', ''),
+        '所属概念': df['所属概念'].fillna('').astype(str),
+        '竞价涨幅%': pd.to_numeric(df['竞价涨幅'], errors='coerce').round(2),
+        '收盘涨幅%': pd.to_numeric(df['收盘涨幅'], errors='coerce').round(2),
+        '竞价额(万)': pd.to_numeric(df['竞价额'], errors='coerce').round(1),
+        '放量倍数': pd.to_numeric(df['竞价放量倍数'], errors='coerce').round(2),
+        '历史涨停原因': df['历史涨停原因'].fillna('').astype(str),
+    })
+    out['历史涨停原因'] = out['历史涨停原因'].replace({'nan': '', 'None': ''})
+    out = out.sort_values(['放量倍数', '竞价额(万)'], ascending=[False, False]).reset_index(drop=True)
+    return out
+
+
+def _render_auction_surge_list(target_date: datetime):
+    date_str = target_date.strftime('%Y-%m-%d')
+    st.markdown("##### ⚡ 竞价突发放量个股")
+    df = _build_auction_surge_list(date_str)
+    if df.empty:
+        st.info("当日暂无符合条件的竞价突发放量个股（已剔除竞价涨幅 ≤ -3% 的低开股）")
+        return
+    st.caption(
+        f"共 {len(df)} 只 · 口径：竞价结构标签「突发放量」（竞价额/昨竞价额 ≥ 3 且竞价额 ≥ 100 万，已按优先级剔除连板/首板/昨日大涨大跌等）· "
+        "已剔除竞价涨幅 ≤ -3% 的低开股 · 历史涨停原因无记录留空 · 收盘未生成时收盘涨幅为空"
+    )
+    st.dataframe(
+        df,
+        hide_index=True,
+        width='stretch',
+        height=min(620, 38 * len(df) + 42),
+        column_config={
+            '代码': st.column_config.TextColumn('代码', width='small'),
+            '简称': st.column_config.TextColumn('简称', width='small'),
+            '所属概念': st.column_config.TextColumn('所属概念', width='large'),
+            '竞价涨幅%': st.column_config.NumberColumn('竞价涨幅%', format='%.2f', width='small'),
+            '收盘涨幅%': st.column_config.NumberColumn('收盘涨幅%', format='%.2f', width='small'),
+            '竞价额(万)': st.column_config.NumberColumn('竞价额(万)', format='%.1f', width='small'),
+            '放量倍数': st.column_config.NumberColumn('放量倍数', format='%.2f', width='small'),
+            '历史涨停原因': st.column_config.TextColumn('历史涨停原因', width='large'),
+        },
     )
 
 
@@ -876,6 +1016,9 @@ def render_concept_dashboard(target_date: datetime):
             _render_concept_table(res_stats_close.data, "收盘", target_date)
         else:
             st.info("⏳ 收盘数据尚未生成")
+
+    st.divider()
+    _render_auction_surge_list(target_date)
 
 
 if __name__ == "__main__":
