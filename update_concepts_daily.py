@@ -28,7 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 # --- 0. 全局路径与环境配置 ---
 # =====================================================================
 
-from modules.config import CONCEPT_PATH, CALENDAR_PATH, DOWNLOAD_CONFIGS,THS_DATA_ROOT
+from modules.config import CONCEPT_PATH, CALENDAR_PATH, DOWNLOAD_CONFIGS,THS_DATA_ROOT, DATA_DIR
 # =====================================================================
 # --- I. 下载配置部分 (新增 keep_cols) ---
 # =====================================================================
@@ -632,26 +632,49 @@ def process_and_merge_files():
             df_i = pd.concat(i_list).sort_values(by=['file_date'], ascending=False).drop_duplicates('股票代码')
 
     # --- 3. 涨停原因 ---
+    # 2026-12-29 改版：历史涨停原因改为从全历史 data/raw/YYYY-MM-DD_收盘涨跌停.csv 汇总（覆盖全部历史），
+    # 不再仅取同花顺涨停最近 30 个文件（此前只有约 1185 只有记录，实际全历史有 3736 只）。
+    # 同花顺涨停文件保留为 raw 缺失时的兜底。
     reason_dict = {}
+    raw_files = sorted(glob.glob(os.path.join(str(DATA_DIR), '*_收盘涨跌停.csv')))
+    for f in raw_files:
+        try:
+            try: df = pd.read_csv(f, encoding='utf-8-sig', dtype=str)
+            except: df = pd.read_csv(f, encoding='gbk', dtype=str)
+            col_code = next((c for c in ['股票代码', 'code', '代码'] if c in df.columns), None)
+            if not col_code or '涨停原因类别' not in df.columns:
+                continue
+            if '涨跌停' in df.columns:
+                df = df[df['涨跌停'].astype(str).str.strip() == '涨停']
+            for _, row in df.iterrows():
+                code = format_code(row[col_code])
+                reason = str(row.get('涨停原因类别', ''))
+                if reason and reason not in ['nan', 'None', '-']:
+                    parts = [p.strip() for p in reason.replace('＋', '+').split('+') if p.strip()]
+                    if code not in reason_dict:
+                        reason_dict[code] = []
+                    reason_dict[code].extend(parts)
+        except Exception:
+            pass
     if os.path.exists(zt_dir):
         files = sorted(glob.glob(os.path.join(zt_dir, "*.csv")), reverse=True)[:30]
         for f in files:
             try:
                 try: df = pd.read_csv(f, encoding='gbk', dtype=str)
                 except: df = pd.read_csv(f, encoding='utf-8-sig', dtype=str)
-                
                 col_code = next((c for c in ['code', '股票代码', '代码'] if c in df.columns), None)
                 reason_cols = [c for c in df.columns if '涨停原因类别' in c]
-                
                 if col_code and reason_cols:
                     for _, row in df.iterrows():
                         code = format_code(row[col_code])
+                        if code in reason_dict:
+                            continue  # raw 全历史已有记录，不重复拼接
                         reason = str(row[reason_cols[0]])
                         if reason and reason not in ['nan', 'None', '-']:
                             parts = [p.strip() for p in reason.split('+') if p.strip()]
                             if code not in reason_dict: reason_dict[code] = []
                             reason_dict[code].extend(parts)
-            except: pass
+            except Exception: pass
 
     processed_reasons = {k: "+".join(list(dict.fromkeys(v))) for k, v in reason_dict.items()}
 
