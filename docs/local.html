@@ -176,6 +176,42 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   .panel{padding:11px}
 }
 @media(max-width:380px){.mcard .val{font-size:16px}.tab{padding:8px 9px}}
+/* PC 端字号略放大（手机端保持原样） */
+@media(min-width:901px){
+  body{font-size:15px}
+  .brand{font-size:19px}
+  .brand small{font-size:11px}
+  .topctl select,.topctl button,.topctl a.tbtn{font-size:13px;min-height:32px}
+  .tab{font-size:14px;padding:10px 17px}
+  .banner-in{font-size:13px}
+  .banner-in b{font-size:15px}
+  .sec{font-size:16px}
+  .sec .tag{font-size:11px}
+  .mcard .lab{font-size:12.5px}
+  .mcard .val{font-size:24px}
+  .mcard .chg{font-size:11.5px}
+  .mcard .extra{font-size:11.5px}
+  .mcard .pairlab{font-size:11.5px}
+  .mcard .pctband.dual .pctlab{font-size:10.5px}
+  .mcard .pctlab{font-size:11px}
+  .statline{font-size:12.5px}
+  details.fold summary{font-size:13.5px}
+  .chart-panel h4{font-size:13.5px}
+  .chart-tip{font-size:12px}
+  .chart-tip b{font-size:12px}
+  .legend{font-size:12px}
+  .table{font-size:13px}
+  table{font-size:13px}
+  th{font-size:12px}
+  .note{font-size:14px}
+  .note h4{font-size:14px}
+  .note code{font-size:12px}
+  .hint{font-size:11px}
+  .seg button{font-size:12px}
+  .detail-toolbar input{font-size:13px}
+  .detail-table{font-size:12.5px}
+}
+
 
 /* ===== 悬浮可拖动日期切换 ===== */
 #floatNav{position:fixed;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:130;display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:999px;background:rgba(255,255,255,.74);backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4);border:1px solid rgba(255,255,255,.85);box-shadow:0 8px 24px rgba(15,23,42,.22);user-select:none;-webkit-user-select:none}
