@@ -44,6 +44,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .topctl a.tbtn:hover{background:rgba(255,255,255,.28)}
 #dataMsg{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:200;max-width:calc(100vw - 32px);padding:10px 14px;border-radius:10px;background:rgba(15,23,42,.92);color:#fff;font-size:13px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none}
 #dataMsg.ok{background:#166534}#dataMsg.warn{background:#92400e}
+.moreWrap{position:relative;display:inline-block}
+.morePanel{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:160;min-width:132px;padding:6px;border-radius:8px;background:#1e3a8a;border:1px solid rgba(255,255,255,.35);box-shadow:0 10px 26px rgba(15,23,42,.35);flex-direction:column;gap:6px}
+.moreWrap.open .morePanel{display:flex}
+.morePanel button,.morePanel a.tbtn{width:100%;justify-content:flex-start;text-align:left;white-space:nowrap;min-height:32px;box-sizing:border-box}
 html.standalone .install-btn{display:none!important}
 .tabs{max-width:1440px;margin:0 auto;padding:0 14px;display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
@@ -188,12 +192,17 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <select id="dateSel" aria-label="选择交易日"></select>
       <button id="prevBtn" title="前一交易日（←）" aria-label="前一交易日">◀</button>
       <button id="nextBtn" title="后一交易日（→）" aria-label="后一交易日">▶</button>
-      <button id="latestBtn">最新</button>
-      <a id="sourceLink" class="tbtn" href="https://gitcode.com/gaoh17/sentiment/blob/main/daily_sentiment_trend.csv" target="_blank" rel="noopener" title="打开 GitCode 公开仓库源文件页，手动下载最新 CSV">下载源文件</a>
-      <button id="importBtn" type="button" title="导入手动下载的 daily_sentiment_trend.csv">导入CSV</button>
-      <input id="fileInput" type="file" accept=".csv,text/csv" style="display:none">
+      <button id="latestBtn">当前日</button>
       <button id="refreshBtn" type="button" title="拉取同源最新数据并与当前显示比对" aria-label="数据刷新">数据刷新</button>
-      <button id="installBtn" class="install-btn" type="button" title="安装到桌面 / 主屏幕">📲 安装App</button>
+      <div class="moreWrap" id="moreWrap">
+        <button id="moreBtn" type="button" title="更多操作" aria-haspopup="true" aria-expanded="false">更多 ▾</button>
+        <div class="morePanel" id="morePanel">
+          <a id="sourceLink" class="tbtn" href="https://gitcode.com/gaoh17/sentiment/blob/main/daily_sentiment_trend.csv" target="_blank" rel="noopener" title="打开 GitCode 公开仓库源文件页，手动下载最新 CSV">下载源文件</a>
+          <button id="importBtn" type="button" title="导入手动下载的 daily_sentiment_trend.csv">导入</button>
+          <button id="installBtn" class="install-btn" type="button" title="安装到桌面 / 主屏幕">📲 安装App</button>
+        </div>
+      </div>
+      <input id="fileInput" type="file" accept=".csv,text/csv" style="display:none">
     </div>
   </div>
   <div class="tabs" id="tabs">
@@ -1356,6 +1365,24 @@ async function bootLocalPage() {
   showDataMsg(source === 'local' ? `已加载本地缓存数据 ${info.date}${info.close ? '（含收盘）' : ''}` : `已加载同源数据 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
 }
 bootLocalPage().catch(e => { document.body.insertAdjacentHTML('beforeend', '<div style="padding:20px;color:#b91c1c">数据加载失败：' + esc(e) + '</div>'); });
+(function(){
+  const wrap = $('#moreWrap'), btn = $('#moreBtn');
+  if (!wrap || !btn) return;
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = wrap.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('click', e => {
+    if (!wrap.contains(e.target)) { wrap.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { wrap.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); }
+  });
+  $$('#morePanel button, #morePanel a').forEach(el => el.addEventListener('click', () => {
+    setTimeout(() => { wrap.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); }, 50);
+  }));
+})();
 })();
 </script>
 <div id="dataMsg" role="status" aria-live="polite"></div>
