@@ -1,9 +1,9 @@
-name: Deploy GitHub Pages (artifact, 直接读取情绪总表 CSV)
+name: Deploy GitHub Pages (static pages only, no data)
 
-# 2026-12-29: GitHub Pages 改为直接读取情绪总表 CSV：
-# - 仓库里只保留 docs/index.html，不提交数据文件；
-# - 部署时把情绪总表原样复制为 _site/daily_sentiment_trend.csv，随 artifact 上传，
-#   页面与数据同源（github.io），不转 JSON、不依赖国内直连 HuggingFace，也不增加 Git 数据量。
+# 2026-12-30: GitHub Pages 只发布固定静态页面，不携带任何数据文件：
+# - 站点只复制 docs/ 下的 HTML/图标/manifest/sw；
+# - 不再复制 daily_sentiment_trend.csv，也不生成 data.json；
+# - 数据由页面本地手动导入（GitCode 下载 CSV），页面本身不随每日数据更新。
 on:
   # 2026-12-30: 页面是固定静态页，不随情绪总表每日部署；只有 docs/ 页面文件改动才发布。
   # 情绪总表仍照常计算并提交到 GitHub（数据归数据），数据源另行安排。
@@ -43,52 +43,23 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Build _site (index.html + 情绪总表 CSV, no Git commit)
+      - name: Build _site (docs 静态页面，不携带任何数据文件)
         run: |
           python - <<'PY'
-          import csv, io, os, shutil
-          SRC = 'analysis_results/market_daily/daily_sentiment_trend.csv'
+          import os, shutil
           SITE = '_site'
           if os.path.isdir(SITE):
               shutil.rmtree(SITE)
           os.makedirs(SITE, exist_ok=True)
+          # 2026-12-30: GitHub Pages 只放固定静态页面，不复制 CSV/data.json 等任何数据。
           for name in os.listdir('docs'):
-              if name == 'data.json':
-                  continue
               src = os.path.join('docs', name)
               dst = os.path.join(SITE, name)
               if os.path.isdir(src):
                   shutil.copytree(src, dst)
               else:
                   shutil.copy2(src, dst)
-          shutil.copy2(SRC, os.path.join(SITE, 'daily_sentiment_trend.csv'))
-          with io.open(SRC, 'r', encoding='utf-8-sig', newline='') as f:
-              rows = list(csv.DictReader(f))
-          rows = [r for r in rows if ((r.get('收盘_全场涨跌比') or '').strip() or (r.get('竞价_全场涨跌比') or '').strip())]
-          # 兼容旧缓存页面：旧版 HTML 仍会请求 data.json，生成一份 60 日兼容文件避免 404；
-          # 新版页面直接读取 daily_sentiment_trend.csv，不读取此文件。
-          def num(s):
-              if s is None or not s.strip():
-                  return None
-              try:
-                  v = float(s)
-                  return int(v) if v == int(v) else round(v, 4)
-              except ValueError:
-                  return None
-          compat = []
-          for r in rows[-60:]:
-              item = {k: (v if k == '日期' else num(v)) for k, v in r.items()}
-              item['date'] = item.pop('日期')
-              compat.append(item)
-          import datetime as _dt, json as _json
-          doc = {'updated': _dt.datetime.now(_dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-                 'days': len(compat), 'latest': compat[-1] if compat else {}, 'series': compat}
-          with io.open(os.path.join(SITE, 'data.json'), 'w', encoding='utf-8', newline='\n') as f:
-              _json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
-              f.write('\n')
-          last = rows[-1] if rows else {}
-          print('pages site built: CSV copied, compat data.json, total', len(rows), 'rows, latest', last.get('日期', '--'),
-                'close_total=', last.get('收盘_总额', ''), 'auction_total=', last.get('竞价_总额', ''))
+          print('pages site built (static only):', sorted(os.listdir(SITE)))
           PY
 
       - name: Configure Pages

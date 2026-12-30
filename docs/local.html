@@ -187,7 +187,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
 <body>
 <div class="topbar">
   <div class="topbar-in">
-    <div class="brand">A股情绪总表 · 收盘/竞价<small>本地数据版 · 同源刷新 / 导入CSV · 69 列总表</small></div>
+    <div class="brand">A股情绪总表 · 收盘/竞价<small>本地数据版 · 固定页面 / 手动导入CSV · 69 列总表</small></div>
     <div class="spacer"></div>
     <div class="moreWrap" id="moreWrap">
       <button id="moreBtn" type="button" title="更多操作" aria-haspopup="true" aria-expanded="false">更多 ▾</button>
@@ -202,7 +202,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <button id="prevBtn" title="前一交易日（←）" aria-label="前一交易日">◀</button>
       <button id="nextBtn" title="后一交易日（→）" aria-label="后一交易日">▶</button>
       <button id="latestBtn">当前日</button>
-      <button id="refreshBtn" type="button" title="拉取同源最新数据并与当前显示比对" aria-label="数据刷新">数据刷新</button>
+      <button id="refreshBtn" type="button" title="检查本地导入数据" aria-label="数据刷新">数据刷新</button>
       <input id="fileInput" type="file" accept=".csv,text/csv" style="display:none">
     </div>
   </div>
@@ -913,7 +913,7 @@ function scrollDetailToSelected() {
 function renderNote() {
   $('#noteBox').innerHTML = `
     <h4>数据来源</h4>
-    <p>本页直接读取随 Pages artifact 同源部署的情绪总表 <code>daily_sentiment_trend.csv</code>（由 GitHub Actions 原样复制，不转 JSON、不提交进 Git 仓库）：共读取全部 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，仅在浏览器内解析计算、不写回数据。</p>
+    <p>本页为固定静态空壳，不携带任何数据；情绪总表由本地手动导入 <code>daily_sentiment_trend.csv</code> 后保存在浏览器：共读取全部 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，仅在浏览器内解析计算、不写回数据。</p>
     <h4>总表 69 列结构</h4>
     <ul>
       <li><b>日期</b>：1 列</li>
@@ -948,7 +948,7 @@ function renderNote() {
       <li>“明细”默认展示全部列，可按竞价 / 收盘 / 心法 / 跨日 / 说明分组，输入日期关键字筛选；手机上表头横向滑动，首列日期固定。</li>
       <li>总览页第一张“收盘 / 竞价情绪分趋势”与 Streamlit「情绪深度分析」同口径，直接由总表原始列实时计算（总表本身不存情绪分列）：收盘 6 项指标、竞价 5 项指标（总表无竞价_核心赚钱），各做近 10 日滚动百分位（极弱/跌停反向）后取均值，窗口可选 60 / 120 / 全部；卡片分位为本页实时按原始列算出的窗口分位。</li>
       <li><b>竞价 / 收盘显示与回退规则</b>：交易日 09:25 采集竞价、15:45 采集收盘；情绪总表同一日期先有竞价列，收盘采集后补齐收盘列。页面用当天行判断阶段：<code>收盘_总额</code> 或 <code>收盘_全场涨跌比</code> 有值 → 正常显示“收盘 + 竞价”；两者都为空且竞价有值 → 隐藏收盘区、标题提示“竞价（今日收盘尚未生成）”，情绪分位页自动切到竞价口径。历史日期同理（缺收盘的日子按竞价展示）。</li>
-      <li><b>自动刷新</b>：页面在交易日 09:26–09:40（竞价）、15:45–16:15（收盘）两个窗口内轮询同源 CSV；探测到当天对应数据已上线后自动清缓存并强刷一次，避免收盘数据尚未部署时刷到旧表。平时也可随时点右上角 ⟳ 手动强制刷新。</li>
+      <li><b>数据更新</b>：本页不带任何数据，也不会自动联网拉取。请点“更多 ▾ → 下载源文件”从 GitCode 下载最新 CSV，再点“导入”；导入后数据保存在本机浏览器。</li>
     </ul>`;
 }
 
@@ -986,7 +986,7 @@ function render() {
   const fprev = $('#fPrevBtn'), fnext = $('#fNextBtn');
   if (fprev) fprev.disabled = state.cur <= 0;
   if (fnext) fnext.disabled = state.cur >= ROWS.length - 1;
-  $('#foot').innerHTML = `A股情绪总表 · 本地数据版（同源刷新 / 本地CSV导入）· 可安装到桌面/主屏幕 · 数据源 daily_sentiment_trend.csv（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 源文件更新 ${esc(DATA.updated || '--')}`;
+  $('#foot').innerHTML = `A股情绪总表 · 本地数据版（固定空壳 / 手动导入本地CSV）· 可安装到桌面/主屏幕 · 数据源 daily_sentiment_trend.csv（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 源文件更新 ${esc(DATA.updated || '--')}`;
 }
 function syncDateOptions() {
   const sel = $('#dateSel'), groups = [], map = {};
@@ -1020,6 +1020,8 @@ function showPage(page) {
 function syncWinSeg() {
   $$('.chartWin button').forEach(b => b.classList.toggle('on', String(state.win) === b.dataset.win || (state.win === 'all' && b.dataset.win === 'all')));
 }
+let _bound = false;
+function bindOnce() { if (_bound) return; _bound = true; bind(); }
 function bind() {
   $('#tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) showPage(t.dataset.page); });
   $('#dateSel').addEventListener('change', e => setDate(e.target.value));
@@ -1207,7 +1209,8 @@ function applyDataset(parsed, updated, source) {
   const wasLatest = !ROWS.length || state.cur >= ROWS.length - 1;
   ROWS = parsed.rows;
   ORIG_COLS = parsed.cols;
-  DATA = { updated: updated || ROWS[ROWS.length - 1]['日期'], source: source || 'same-origin' };
+  DATA = { updated: updated || ROWS[ROWS.length - 1]['日期'], source: source || 'local' };
+  const _es = document.getElementById('emptyState'); if (_es) _es.remove();
   GROUPS = buildGroups();
   const idx = curDate ? ROWS.findIndex(r => r['日期'] === curDate) : -1;
   state.cur = wasLatest ? ROWS.length - 1 : (idx >= 0 ? idx : ROWS.length - 1);
@@ -1216,30 +1219,32 @@ function applyDataset(parsed, updated, source) {
   renderNote();
   $('#banUpd').textContent = (DATA.updated || '--').replace('T', ' ').replace('Z', ' UTC');
   document.title = `A股情绪总表 · ${ROWS[state.cur]['日期']}`;
+  bindOnce();
 }
 let refreshBusy = false;
 async function refreshData() {
   if (refreshBusy) return;
   refreshBusy = true;
   const btn = $('#refreshBtn');
-  const oldInfo = latestInfo(ROWS);
   if (btn) { btn.disabled = true; btn.textContent = '刷新中…'; }
   try {
-    const r = await fetch('./daily_sentiment_trend.csv?ts=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const lm = r.headers.get('last-modified');
-    const parsed = parseSentimentCSV(await r.text());
-    if (!parsed.rows.length) throw new Error('源文件无可用数据');
-    if (isNewerRows(parsed.rows, ROWS)) {
-      const newInfo = latestInfo(parsed.rows);
-      applyDataset(parsed, lm ? new Date(lm).toISOString().replace('.000Z', 'Z') : newInfo.date, 'same-origin');
-      showDataMsg(`已刷新：${oldInfo.date} → ${newInfo.date}${newInfo.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+    // 2026-12-30: 页面为固定空壳，不带任何同源数据；只读取浏览器本地导入/缓存数据。
+    const localText = (() => { try { return localStorage.getItem(LOCAL_KEY); } catch (_) { return null; } })();
+    if (!localText) {
+      showDataMsg('当前还没有本地数据：请点击“更多 ▾ → 下载源文件”，下载 CSV 后点击“导入”', 'warn');
+      return;
+    }
+    const parsed = parseSentimentCSV(localText);
+    if (!parsed.rows.length) throw new Error('本地数据无可用行');
+    const oldInfo = latestInfo(ROWS), info = latestInfo(parsed.rows);
+    if (!ROWS.length || isNewerRows(parsed.rows, ROWS)) {
+      applyDataset(parsed, info.date, 'local');
+      showDataMsg(`已载入本地数据：${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
     } else {
-      const info = latestInfo(parsed.rows);
-      showDataMsg(`暂无更新：当前显示 ${oldInfo.date}${oldInfo.close ? '（含收盘）' : '（仅竞价）'}，源文件最新 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}；可能尚未更新，请稍等或点击“下载源文件”查看`, 'warn');
+      showDataMsg(`当前已是本地最新 ${oldInfo.date}${oldInfo.close ? '（含收盘）' : '（仅竞价）'}；如需更新请“下载源文件”后“导入”`, 'ok');
     }
   } catch (e) {
-    showDataMsg('数据刷新失败：' + e.message + '；请稍等或点击“下载源文件”查看', 'warn');
+    showDataMsg('数据刷新失败：' + e.message, 'warn');
   } finally {
     refreshBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = '数据刷新'; }
@@ -1259,7 +1264,7 @@ async function importLocalFile(file) {
     try { localStorage.setItem(LOCAL_KEY, text); } catch (_) {}
     const upd = file.lastModified ? new Date(file.lastModified).toISOString().replace('.000Z', 'Z') : info.date;
     applyDataset(parsed, upd, 'local');
-    showDataMsg(`已加载本地文件：${oldInfo.date} → ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+    showDataMsg(`已加载本地文件：${oldInfo.date ? oldInfo.date + ' → ' : ''}${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
   } catch (e) {
     showDataMsg('导入失败：' + e.message, 'warn');
   }
@@ -1267,40 +1272,8 @@ async function importLocalFile(file) {
 if ($('#refreshBtn')) $('#refreshBtn').addEventListener('click', refreshData);
 if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const fi = $('#fileInput'); if (fi) { fi.value = ''; fi.click(); } });
 if ($('#fileInput')) $('#fileInput').addEventListener('change', e => { importLocalFile(e.target.files && e.target.files[0]); });
-// 自动刷新（2026-12-29 调整）：原来固定 09:28–09:30 / 15:43–15:45 盲目刷新一次，
-// 但收盘数据实际约 15:47 才部署完成，会刷到旧表。改为窗口内探测 CSV，确认当天对应阶段数据已上线后再清缓存强刷一次：
-//   竞价窗口 09:26–09:40：今日行 竞价_全场涨跌比 有值
-//   收盘窗口 15:45–16:15：今日行 收盘_全场涨跌比 有值
-let autoRefreshBusy = false;
-async function autoRefreshCheck() {
-  if (autoRefreshBusy || !navigator.onLine || !ROWS.length) return;
-  const d = new Date(Date.now() + 8 * 3600 * 1000);   // 北京时间（无夏令时）
-  const wd = d.getUTCDay();
-  if (wd === 0 || wd === 6) return;
-  const hm = d.getUTCHours() * 60 + d.getUTCMinutes();
-  const today = d.toISOString().slice(0, 10);
-  const slot = (hm >= 566 && hm < 580) ? 'auction' : ((hm >= 945 && hm < 975) ? 'close' : null);
-  if (!slot) return;
-  const key = 'auto_refresh_' + today + '_' + slot;
-  try { if (sessionStorage.getItem(key)) return; } catch (_) { return; }
-  const need = slot === 'auction' ? '竞价_全场涨跌比' : '收盘_全场涨跌比';
-  const cur = ROWS.find(r => r['日期'] === today);
-  if (cur && !isNil(cur[need])) { try { sessionStorage.setItem(key, '1'); } catch (_) {} return; }
-  autoRefreshBusy = true;
-  try {
-    const r = await fetch('./daily_sentiment_trend.csv?ts=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) return;
-    const parsed = parseSentimentCSV(await r.text());
-    const row = parsed.rows.find(x => x['日期'] === today);
-    if (row && !isNil(row[need])) {
-      try { sessionStorage.setItem(key, '1'); } catch (_) {}
-      await hardRefresh();
-    }
-  } catch (_) {
-  } finally { autoRefreshBusy = false; }
-}
-autoRefreshCheck();
-setInterval(autoRefreshCheck, 30000);
+// 2026-12-30: 页面不再读取同源 CSV，停用自动探测刷新；数据更新统一走“下载源文件 → 导入”。
+function autoRefreshCheck() {}
 
 function parseCSVText(text) {
   text = text.replace(/^\uFEFF/, '');
@@ -1340,30 +1313,31 @@ function parseSentimentCSV(text) {
   const filtered = rows.filter(r => !isNil(r['收盘_全场涨跌比']) || !isNil(r['竞价_全场涨跌比']));
   return { cols: header, rows: filtered };
 }
+function showEmptyState() {
+  if (document.getElementById('emptyState')) return;
+  const host = document.querySelector('.wrap') || document.body;
+  const div = document.createElement('div');
+  div.id = 'emptyState';
+  div.style.cssText = 'margin:12px 12px 0;padding:16px;border:1px solid #f59e0b;border-radius:12px;background:#fffbeb;color:#78350f;font-size:14px;line-height:1.8;';
+  div.innerHTML = '<b>还没有导入数据</b><br>本页只是固定空页面，不带任何数据。<br>请点击右上角 <b>更多 ▾ → 下载源文件</b>，保存 <code>daily_sentiment_trend.csv</code> 后再点击 <b>导入</b>。导入后数据会保存在本机浏览器，不用每天刷新页面。';
+  host.prepend(div);
+}
 async function bootLocalPage() {
-  let remoteParsed = null, remoteLm = null, remoteErr = null;
-  try {
-    const r = await fetch('./daily_sentiment_trend.csv' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now())), { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    remoteLm = r.headers.get('last-modified');
-    remoteParsed = parseSentimentCSV(await r.text());
-  } catch (e) { remoteErr = e; }
   let localParsed = null;
   try {
     const localText = localStorage.getItem(LOCAL_KEY);
     if (localText) localParsed = parseSentimentCSV(localText);
   } catch (_) {}
-  let chosen = remoteParsed, lm = remoteLm, source = 'same-origin';
-  if (localParsed && localParsed.rows && localParsed.rows.length && (!chosen || !chosen.rows.length || isNewerRows(localParsed.rows, chosen.rows))) {
-    chosen = localParsed; lm = null; source = 'local';
+  if (!localParsed || !localParsed.rows || !localParsed.rows.length) {
+    showEmptyState();
+    showDataMsg('尚无本地数据：请“更多 ▾ → 下载源文件”下载 CSV 后点“导入”', 'warn');
+    return;
   }
-  if (!chosen || !chosen.rows.length) throw new Error(remoteErr ? remoteErr.message : '情绪总表无可用数据');
-  applyDataset(chosen, lm ? new Date(lm).toISOString().replace('.000Z', 'Z') : latestInfo(chosen.rows).date, source);
-  bind();
+  applyDataset(localParsed, latestInfo(localParsed.rows).date, 'local');
   const tabParam = new URLSearchParams(location.search).get('tab');
   if (tabParam && document.querySelector('#tabs .tab[data-page="' + tabParam + '"]')) showPage(tabParam);
   const info = latestInfo(ROWS);
-  showDataMsg(source === 'local' ? `已加载本地缓存数据 ${info.date}${info.close ? '（含收盘）' : ''}` : `已加载同源数据 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+  showDataMsg(`已加载本地数据 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
 }
 bootLocalPage().catch(e => { document.body.insertAdjacentHTML('beforeend', '<div style="padding:20px;color:#b91c1c">数据加载失败：' + esc(e) + '</div>'); });
 (function(){
