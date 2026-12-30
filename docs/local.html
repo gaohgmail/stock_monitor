@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1e3a8a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="A股情绪">
+<meta name="application-name" content="A股情绪看板">
+<meta name="description" content="A股收盘/竞价情绪总表 · 69 列 · 支持安装到桌面/主屏幕与离线查看">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<title>A股情绪总表 · 收盘/竞价</title>
+<style>
+:root{
+  --bg:#eef1f6;--card:#fff;--ink:#111827;--sub:#6b7280;--line:#e6e9ef;
+  --blue:#1e40af;--blue2:#2563eb;--up:#d92020;--dn:#12924a;--flat:#6b7280;
+  --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;overflow-x:hidden}
+@supports (overflow:clip){html,body{overflow-x:clip}}   /* clip 不建立滚动容器，否则 position:sticky 顶栏失效 */
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+.topbar{position:sticky;top:0;z-index:100;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;box-shadow:0 2px 8px rgba(30,64,175,.25);padding-top:env(safe-area-inset-top);transition:transform .24s cubic-bezier(.2,.7,.2,1),box-shadow .2s;will-change:transform}
+.topbar.nav-hidden{transform:translateY(-105%);box-shadow:none;pointer-events:none}
+.topbar-in{max-width:1440px;margin:0 auto;padding:9px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.brand{font-size:17px;font-weight:700;letter-spacing:.5px;white-space:nowrap}
+.brand small{display:block;font-size:10px;font-weight:400;opacity:.85;letter-spacing:0}
+.spacer{flex:1}
+.topctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.topctl select,.topctl button{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;outline:none;min-height:30px}
+.topctl select{max-width:150px;color:#fff}
+.topctl select option,.topctl select optgroup{color:#111;background:#fff}
+.topctl button:hover{background:rgba(255,255,255,.28)}
+.topctl button:active{transform:translateY(1px)}
+.topctl button:disabled{opacity:.35;cursor:default}
+.topctl button.install-btn{background:#fff;color:#1e3a8a;border-color:#fff;font-weight:700}
+.topctl button.install-btn:hover{background:#eff6ff}
+.topctl a.tbtn{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;outline:none;min-height:30px;display:inline-flex;align-items:center;text-decoration:none;box-sizing:border-box}
+.topctl a.tbtn:hover{background:rgba(255,255,255,.28)}
+#dataMsg{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:200;max-width:calc(100vw - 32px);padding:10px 14px;border-radius:10px;background:rgba(15,23,42,.92);color:#fff;font-size:13px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none}
+#dataMsg.ok{background:#166534}#dataMsg.warn{background:#92400e}
+html.standalone .install-btn{display:none!important}
+.tabs{max-width:1440px;margin:0 auto;padding:0 14px;display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;padding:9px 15px;color:rgba(255,255,255,.75);font-size:13px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;user-select:none}
+.tab.on{color:#fff;font-weight:600;border-bottom-color:#fff}
+.banner{max-width:1440px;margin:10px auto 0;padding:0 14px}
+.banner-in{background:linear-gradient(135deg,#eff6ff,#dbeafe);border:1px solid #93c5fd;border-left:4px solid #2563eb;border-radius:8px;padding:9px 13px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:12px;color:#1e40af}
+.banner-in b{font-size:14px;color:#1e3a8a}
+.banner-in .dot{width:7px;height:7px;background:#2563eb;border-radius:50%;display:inline-block;margin-right:5px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.wrap{max-width:1440px;margin:0 auto;padding:0 14px}
+.page{display:none}.page.on{display:block}
+.sec{margin:14px 0 8px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sec::before{content:"";width:4px;height:15px;background:var(--blue2);border-radius:2px}
+.sec .tag{font-size:10px;font-weight:400;color:var(--sub);background:#e5e7eb;border-radius:4px;padding:2px 6px}
+.sec .tag.hot{color:#b45309;background:#fef3c7}
+.sec .tag.clean{color:#1e40af;background:#dbeafe}
+.sec .push{margin-left:auto;display:flex;align-items:center;gap:8px}
+.hint{font-size:10px;font-weight:400;color:var(--sub)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;grid-auto-rows:1fr}
+.mcard{background:var(--card);border-radius:9px;padding:10px 10px 0;box-shadow:var(--shadow);border:1px solid var(--line);position:relative;overflow:hidden;min-width:0;display:flex;flex-direction:column}
+.mcard .lab{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcard .val{font-size:20px;font-weight:700;margin:3px 0 1px;font-variant-numeric:tabular-nums;letter-spacing:-.5px;white-space:nowrap}
+.mcard .chg{font-size:10px;color:var(--sub);font-variant-numeric:tabular-nums;padding-bottom:7px;line-height:1.4;word-break:break-word}
+.mcard .chg.up{color:var(--up)}.mcard .chg.dn{color:var(--dn)}
+.mcard .pctband{margin:7px -10px 0;padding:5px 10px 6px;background:#f8f9fa;color:#666;border-top:1px solid rgba(0,0,0,.05);margin-top:auto}
+.mcard .pctbar{height:3px;background:rgba(0,0,0,.10);border-radius:2px;overflow:hidden}
+.mcard .pctbar i{display:block;height:100%;border-radius:2px;background:currentColor}
+.mcard .pctlab{font-size:10px;font-weight:600;margin-top:4px;display:flex;justify-content:space-between;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mcard .chg .pctv.up{color:var(--up)}.mcard .chg .pctv.dn{color:var(--dn)}
+.mcard .pairgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
+.mcard .pairlab{font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcard .pairgrid .val{margin-top:1px}
+.mcard .pctband.dual{display:grid;grid-template-columns:1fr 1fr;padding:0;gap:1px;background:#e5e7eb}
+.mcard .pctband.dual .pctside{padding:5px 6px 6px;min-width:0}
+.mcard .pctband.dual .pctlab{font-size:9.5px;gap:3px}
+@media(max-width:640px){.mcard .pctband.dual .pctside{padding:4px 4px 5px}.mcard .pctband.dual .pctlab{font-size:9px}.mcard .pairgrid{gap:3px}}
+.mcard.hl{border-color:#93c5fd;box-shadow:0 0 0 1px #93c5fd inset}
+.panel{background:var(--card);border-radius:10px;padding:13px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:12px}
+.subgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.subbox{min-width:0}
+.subh{font-size:12px;font-weight:700;color:#1f2937;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.statrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:#f8fafc;border:1px solid #eef0f4;border-radius:8px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:10px;color:var(--sub)}
+.stat b{display:block;font-size:19px;font-variant-numeric:tabular-nums;margin-top:1px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{flex:1 1 110px;min-width:100px;max-width:230px;background:#f8fafc;border:1px solid #eef0f4;border-radius:8px;padding:7px 9px}
+.chip .k{font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ratio3{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:12px}
+.chart-panel h4{margin:0 0 8px;font-size:12px;color:#374151;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.chart-panel h4 .hint{margin-left:auto}
+.chart{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
+.chart-tip{position:absolute;display:none;pointer-events:none;z-index:20;min-width:110px;max-width:240px;background:rgba(255,255,255,.97);border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;box-shadow:0 6px 18px rgba(15,23,42,.18);font-size:11px;line-height:1.45;color:#374151;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.chart-tip b{display:block;font-size:11px;color:#111827;margin-bottom:2px;font-variant-numeric:tabular-nums}
+.chart-tip .tip-row{display:flex;justify-content:space-between;gap:14px;white-space:nowrap}
+.chart-tip .tip-row i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}
+.chart-tip .tip-row span:last-child{font-weight:600;font-variant-numeric:tabular-nums}
+.empty{padding:28px 0;text-align:center;color:var(--sub);font-size:12px}
+.legend{display:flex;gap:10px 14px;flex-wrap:wrap;font-size:11px;color:var(--sub);margin-top:6px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:8px;border:1px solid #eef0f4}
+table{border-collapse:collapse;width:100%;font-size:12px;min-width:360px}
+th,td{padding:7px 9px;text-align:left;border-bottom:1px solid #eef0f4;white-space:nowrap}
+th{background:#f8fafc;color:var(--sub);font-weight:600;font-size:11px;position:sticky;top:0;z-index:2}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.dn{color:var(--dn)}.flat{color:var(--flat)}
+.pctpill{display:inline-block;padding:1px 6px;border-radius:4px;font-weight:600;font-size:11px;font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;background:#e5e7eb;border-radius:6px;padding:2px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;color:#4b5563;font-size:11px;padding:4px 9px;border-radius:4px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:#fff;color:var(--blue);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.detail-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.detail-toolbar input{flex:1 1 190px;min-width:0;max-width:320px;border:1px solid #d9dee7;border-radius:6px;padding:6px 9px;font-size:12px;outline:none;color:var(--ink);background:#fff}
+.detail-toolbar input:focus{border-color:#93c5fd;box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.full{max-height:74vh;overflow:auto;overscroll-behavior:contain}
+.detail-table{width:100%;min-width:max-content;font-size:11.5px}
+.detail-table th,.detail-table td{padding:6px 8px;border-bottom:1px solid #eef0f4;white-space:nowrap}
+.detail-table thead th{position:sticky;top:0;z-index:4;background:#f8fafc}
+.detail-table th:first-child,.detail-table td:first-child{position:sticky;left:0;z-index:3;background:#fff;box-shadow:1px 0 0 var(--line)}
+.detail-table thead th:first-child{z-index:6;background:#f8fafc}
+.detail-table td.date-cell{font-weight:600;color:#1f2937}
+.detail-table tbody tr{cursor:pointer}
+.detail-table tbody tr:hover td{background:#f8fbff}
+.detail-table tbody tr.sel td{background:#eef6ff !important}
+.detail-table tbody tr.sel td.date-cell{color:#1e40af}
+.note{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13px;line-height:1.8}
+.note h4{margin:14px 0 4px;font-size:13px;color:var(--blue)}
+.note h4:first-child{margin-top:0}
+.note code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:11px;color:#b91c1c}
+.note ul{margin:4px 0;padding-left:20px}
+.note p{margin:4px 0}
+footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-height:1.7;padding:0 12px}
+@media(max-width:1200px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1100px){.ratio3{grid-template-columns:1fr}}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.subgrid{grid-template-columns:1fr}.row2{grid-template-columns:1fr}}
+@media(max-width:820px){.brand{font-size:15px}.mcard .val{font-size:18px}.full{max-height:70vh}}
+@media(max-width:640px){
+  .topbar-in{padding:8px 10px;gap:7px}
+  .brand{flex:1 1 100%;font-size:15px}
+  .spacer{display:none}
+  .topctl{width:100%;justify-content:space-between;gap:6px}
+  .topctl select{flex:1 1 auto;min-width:0;max-width:none}
+  .tabs{padding-left:10px;padding-right:10px}
+  .tab{padding:8px 11px;font-size:12.5px}
+  .banner{padding-left:10px;padding-right:10px}
+  .wrap{padding-left:10px;padding-right:10px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .mcard{padding:8px 8px 0}
+  .mcard .pctband{margin-left:-8px;margin-right:-8px;padding:4px 8px 5px}
+  .mcard .chg{padding-bottom:6px}
+  .mcard .val{font-size:17px}
+  .chip{flex:1 1 130px}
+  .sec .push{margin-left:0;width:100%}
+  .panel{padding:11px}
+}
+@media(max-width:380px){.mcard .val{font-size:16px}.tab{padding:8px 9px}}
+
+/* ===== 悬浮可拖动日期切换 ===== */
+#floatNav{position:fixed;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:130;display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:999px;background:rgba(255,255,255,.74);backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4);border:1px solid rgba(255,255,255,.85);box-shadow:0 8px 24px rgba(15,23,42,.22);user-select:none;-webkit-user-select:none}
+#floatNav.dragging{opacity:.92;box-shadow:0 12px 30px rgba(15,23,42,.30)}
+.fgrip{width:16px;height:38px;display:flex;align-items:center;justify-content:center;color:#64748b;cursor:grab;touch-action:none;flex:0 0 auto}
+.fgrip:active{cursor:grabbing}
+.fgrip svg{width:10px;height:26px;display:block;pointer-events:none}
+.fbtn{width:46px;height:46px;border-radius:50%;border:0;padding:0;background:#1e40af;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 10px rgba(30,64,175,.35);flex:0 0 auto;transition:transform .12s,opacity .15s,background .15s}
+.fbtn:hover{background:#2563eb}
+.fbtn:active{transform:scale(.94)}
+.fbtn:disabled{opacity:.32;cursor:default;box-shadow:none}
+.fbtn svg{width:22px;height:22px;display:block;pointer-events:none}
+.fbtn.fs{width:38px;height:38px;background:rgba(30,64,175,.88)}
+.fbtn.fs svg{width:18px;height:18px}
+@media(max-width:380px){#floatNav{right:10px;bottom:calc(14px + env(safe-area-inset-bottom));gap:4px;padding:3px 5px}.fbtn{width:44px;height:44px}.fbtn.fs{width:36px;height:36px}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="brand">A股情绪总表 · 收盘/竞价<small>本地数据版 · 同源刷新 / 导入CSV · 69 列总表</small></div>
+    <div class="spacer"></div>
+    <div class="topctl">
+      <select id="dateSel" aria-label="选择交易日"></select>
+      <button id="prevBtn" title="前一交易日（←）" aria-label="前一交易日">◀</button>
+      <button id="nextBtn" title="后一交易日（→）" aria-label="后一交易日">▶</button>
+      <button id="latestBtn">最新</button>
+      <a id="sourceLink" class="tbtn" href="https://gitcode.com/gaoh17/sentiment/blob/main/daily_sentiment_trend.csv" target="_blank" rel="noopener" title="打开 GitCode 公开仓库源文件页，手动下载最新 CSV">下载源文件</a>
+      <button id="importBtn" type="button" title="导入手动下载的 daily_sentiment_trend.csv">导入CSV</button>
+      <input id="fileInput" type="file" accept=".csv,text/csv" style="display:none">
+      <button id="refreshBtn" type="button" title="拉取同源最新数据并与当前显示比对" aria-label="数据刷新">数据刷新</button>
+      <button id="installBtn" class="install-btn" type="button" title="安装到桌面 / 主屏幕">📲 安装App</button>
+    </div>
+  </div>
+  <div class="tabs" id="tabs">
+    <div class="tab on" data-page="p1">总览</div>
+    <div class="tab" data-page="p2">情绪分位</div>
+    <div class="tab" data-page="p3">明细</div>
+    <div class="tab" data-page="p4">口径说明</div>
+  </div>
+</div>
+
+<div id="floatNav" aria-label="悬浮日期切换（按住左侧握把可拖动）">
+  <span class="fgrip" id="floatGrip" title="按住拖动" aria-hidden="true">
+    <svg viewBox="0 0 10 26" fill="currentColor"><circle cx="2" cy="4" r="1.6"/><circle cx="8" cy="4" r="1.6"/><circle cx="2" cy="13" r="1.6"/><circle cx="8" cy="13" r="1.6"/><circle cx="2" cy="22" r="1.6"/><circle cx="8" cy="22" r="1.6"/></svg>
+  </span>
+  <button class="fbtn" id="fPrevBtn" type="button" title="前一交易日" aria-label="前一交易日"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="fbtn" id="fNextBtn" type="button" title="后一交易日" aria-label="后一交易日"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="fbtn fs" id="fsBtn" type="button" title="沉浸/全屏" aria-label="沉浸或全屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</div>
+
+<div class="banner">
+  <div class="banner-in">
+    <span><span class="dot"></span><b id="banTitle">总览 · 收盘 + 竞价</b></span>
+    <span>数据日期：<b id="banDate">--</b></span>
+    <span>区间：<b id="banRange">--</b></span>
+    <span>源文件更新：<b id="banUpd">--</b></span>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- ===== 总览（收盘 + 竞价 同页） ===== -->
+  <div class="page on" id="p1">
+    <div id="closeOverview">
+      <div class="sec">收盘核心指标 <span class="tag hot" id="sec1Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
+      <div class="grid" id="g1"></div>
+      <div class="sec">盘面结构与情绪锚 <span class="tag">收盘</span></div>
+      <div class="panel" id="struct1"></div>
+    </div>
+    <div class="sec">竞价核心指标 <span class="tag hot" id="sec2Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
+    <div class="grid" id="g2"></div>
+    <div class="sec">盘面结构与情绪锚 <span class="tag">竞价</span></div>
+    <div class="panel" id="struct2"></div>
+    <div class="sec">趋势 <span class="tag" id="sec1Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg1" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
+    <div class="panel chart-panel" style="margin-bottom:12px">
+      <h4>收盘 / 竞价情绪分趋势<span class="tag" style="margin-left:4px">Streamlit 情绪深度分析同口径 · 10 日滚动百分位 · 0–100</span><span class="hint" id="h_sent"></span></h4>
+      <div id="ch_sent"></div>
+    </div>
+    <div class="row2">
+      <div class="panel chart-panel"><h4>竞价总额趋势（亿元）<span class="hint" id="h_amt2"></span></h4><div id="ch_amt2"></div></div>
+      <div class="panel chart-panel"><h4>收盘总额趋势（亿元）<span class="hint" id="h_amt1"></span></h4><div id="ch_amt1"></div></div>
+    </div>
+    <div class="ratio3">
+      <div class="panel chart-panel"><h4>竞价涨跌比趋势<span class="hint" id="h_ratio2"></span></h4><div id="ch_ratio2"></div></div>
+      <div class="panel chart-panel"><h4>竞价 / 收盘涨跌比折线<span class="hint" id="h_ratio12"></span><span class="seg" id="ratioCapSeg" role="group" aria-label="涨跌比图Y轴范围"><button type="button" data-cap="2">0–2</button><button type="button" data-cap="3" class="on">0–3</button><button type="button" data-cap="5">0–5</button><button type="button" data-cap="auto">全量</button></span></h4><div id="ch_ratio12"></div></div>
+      <div class="panel chart-panel"><h4>收盘涨跌比趋势<span class="hint" id="h_ratio1"></span></h4><div id="ch_ratio1"></div></div>
+    </div>
+    <div class="row2">
+      <div class="panel chart-panel"><h4>竞价 涨停 / 跌停（家）<span class="hint" id="h_lim2"></span></h4><div id="ch_lim2"></div></div>
+      <div class="panel chart-panel"><h4>收盘 涨停 / 跌停（家）<span class="hint" id="h_lim1"></span></h4><div id="ch_lim1"></div></div>
+      <div class="panel chart-panel"><h4>竞价 前15成交占比（%）+ 成交额（亿元·副轴）<span class="hint" id="h_top2"></span></h4><div id="ch_top2"></div></div>
+      <div class="panel chart-panel"><h4>收盘 前15成交占比（%）+ 成交额（亿元·副轴）<span class="hint" id="h_top1"></span></h4><div id="ch_top1"></div></div>
+    </div>
+  </div>
+
+  <!-- ===== 情绪分位 ===== -->
+  <div class="page" id="p2">
+    <div class="sec">情绪分位 <span class="tag" id="sec3Date"></span>
+      <span class="push"><span class="hint">切换口径：</span>
+        <span class="seg" id="pctMode">
+          <button type="button" data-mode="close" class="on">收盘</button>
+          <button type="button" data-mode="auction">竞价</button>
+        </span>
+      </span>
+    </div>
+    <div class="panel" id="pctPanel"></div>
+  </div>
+
+  <!-- ===== 明细 ===== -->
+  <div class="page" id="p3">
+    <div class="sec">全字段明细 <span class="tag clean" id="detailCount"></span></div>
+    <div class="panel">
+      <div class="detail-toolbar">
+        <input id="detailSearch" type="search" placeholder="筛选日期，如 2026-12" aria-label="筛选日期">
+        <div class="seg" id="detailGroups">
+          <button type="button" data-group="all" class="on">全部</button>
+          <button type="button" data-group="auction">竞价</button>
+          <button type="button" data-group="close">收盘</button>
+          <button type="button" data-group="heart">心法</button>
+          <button type="button" data-group="cross">跨日</button>
+          <button type="button" data-group="meta">说明</button>
+        </div>
+      </div>
+      <div class="tblwrap full" id="detailWrap">
+        <table id="detailTbl" class="detail-table"></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 口径说明 ===== -->
+  <div class="page" id="p4">
+    <div class="sec">口径说明 <span class="tag">v3.8 展示层适配 · GitHub Pages</span></div>
+    <div class="note" id="noteBox"></div>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+(function(){
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const WIN = 30;               // 窗口分位 / 趋势图窗口（交易日数）
+const isNil = v => v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
+const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+let ROWS = [], ORIG_COLS = [], DATA = {};
+const SENT_COLS = ['全场涨跌比', '强力', '极弱', '涨停', '跌停', '核心赚钱'];
+const SENT_REVERSE = ['极弱', '跌停'];
+const SENT_WINDOW = 10;
+const SENT_ZONES = [
+  { lo: 0, hi: 20, color: '#2ca02c', label: '冰点' },
+  { lo: 20, hi: 40, color: '#98df8a', label: '偏冷' },
+  { lo: 40, hi: 60, color: '#ffbb78', label: '中性' },
+  { lo: 60, hi: 80, color: '#ff9896', label: '偏暖' },
+  { lo: 80, hi: 100, color: '#d62728', label: '过热' }
+];
+let SENTIMENT = null;
+const state = { page: 'p1', pctMode: 'close', cur: 0, group: 'all', q: '', win: 30, ratioCap: 3 };
+const LOCAL_KEY = 'stock_monitor_local_csv_v1';   // win: 趋势图窗口（30/60/90/120/'all'）
+
+function fmtNum(v, d = 2) { return isNil(v) ? '--' : Number(v).toFixed(d); }
+function fmtInt(v) { return isNil(v) ? '--' : String(Math.round(Number(v))); }
+function signedNum(v, d = 2, unit = '') { if (isNil(v)) return '--'; const n = Number(v); return (n > 0 ? '+' : '') + n.toFixed(d) + unit; }
+function signedPct(v, d = 2) { return signedNum(v, d, '%'); }
+function signedRatioPct(v, d = 2) { return isNil(v) ? '--' : signedNum(Number(v) * 100, d, '%'); }
+function signCls(v) { if (isNil(v)) return ''; const n = Number(v); return n > 0 ? 'up' : (n < 0 ? 'dn' : ''); }
+
+function diffOf(i, key) {
+  if (i <= 0) return null;
+  const a = ROWS[i][key], b = ROWS[i - 1][key];
+  if (isNil(a) || isNil(b)) return null;
+  return Number(a) - Number(b);
+}
+function pctChangeOf(i, key) {      // 环比百分比 =（当日-前日）/ |前日| × 100
+  if (i <= 0) return null;
+  const a = ROWS[i][key], b = ROWS[i - 1][key];
+  if (isNil(a) || isNil(b)) return null;
+  const base = Number(b);
+  if (base === 0) return null;
+  return (Number(a) - base) / Math.abs(base) * 100;
+}
+function fmtPctChange(pc) {
+  if (pc == null) return '';
+  const a = Math.abs(pc);
+  if (a > 999) return '(' + (pc > 0 ? '+' : '-') + '999%+)';
+  return '(' + (pc > 0 ? '+' : '') + pc.toFixed(2) + '%)';
+}
+function pctTier(p, inv) {          // v3.8 窗口分位冷热配色（同 CNB 情绪页 _get_pct_visuals）
+  // inv=true：反向指标（跌停 / 极弱），数值越高越差 → 用 (100-分位) 判档，颜色与档位词同步对调
+  if (p == null) return { bg: '#f0f2f6', fg: '#999', txt: '数据不足' };
+  const q = inv ? 100 - p : p;
+  if (q >= 80) return { bg: '#FFC1C1', fg: '#8B0000', txt: '强势' };
+  if (q >= 60) return { bg: '#FFF3CD', fg: '#856404', txt: '偏强' };
+  if (q <= 20) return { bg: '#C1FFC1', fg: '#006400', txt: '冰点' };
+  if (q <= 40) return { bg: '#D1ECF1', fg: '#0C5460', txt: '偏弱' };
+  return { bg: '#f8f9fa', fg: '#666', txt: '中性' };
+}
+function pctOf(i, key) {            // 当前值在最近 WIN 日窗口（含当日）内的百分位
+  const end = i + 1, start = Math.max(0, end - WIN), arr = [];
+  for (let k = start; k < end; k++) { const v = ROWS[k][key]; if (!isNil(v) && !Number.isNaN(Number(v))) arr.push(Number(v)); }
+  const cur = ROWS[i][key];
+  if (!arr.length || isNil(cur)) return null;
+  return arr.filter(x => x <= Number(cur)).length / arr.length * 100;
+}
+function quantile(arr, q) {
+  if (!arr.length) return null;
+  const a = arr.slice().sort((x, y) => x - y);
+  const pos = (a.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+  return a[lo] + (a[hi] - a[lo]) * (pos - lo);
+}
+
+/* ===== 核心指标卡片（v3.8 样式：值 / 环比 / 窗口分位条） ===== */
+const CARDS = [
+  { k: '总额', kind: 'money', hl: true },
+  { k: '上海额', kind: 'money' },
+  { k: '创业额', kind: 'money' },
+  { k: '科创额', kind: 'money' },
+  { k: '全场涨跌比', kind: 'ratio', hl: true },
+  { kind: 'pair', label: '涨停 / 跌停', items: [
+    { k: '涨停', short: '涨停', fixed: 'up', inv: false },
+    { k: '跌停', short: '跌停', fixed: 'dn', inv: true }
+  ] },
+  { kind: 'pair', label: '强势 ≥7% / 极弱 ≤-7%', items: [
+    { k: '强力', short: '强势≥7%', fixed: 'up', inv: false },
+    { k: '极弱', short: '极弱≤-7%', fixed: 'dn', inv: true }
+  ] },
+  { k: '前15占比', kind: 'pct' }
+];
+function cardValue(def, v) {
+  if (isNil(v)) return '--';
+  const n = Number(v);
+  if (def.kind === 'money') return n.toFixed(2) + '亿';
+  if (def.kind === 'int') return Math.round(n) + '家';
+  if (def.kind === 'pct') return n.toFixed(2) + '%';
+  return n.toFixed(2);
+}
+function cardDiff(def, d) {
+  if (isNil(d)) return '--';
+  const n = Number(d), sg = n > 0 ? '+' : '';
+  let s = sg + n.toFixed(2);
+  if (def.kind === 'money') s = sg + n.toFixed(2) + '亿';
+  else if (def.kind === 'int') s = sg + Math.round(n) + '家';
+  else if (def.kind === 'pct') s = sg + n.toFixed(2) + 'pct';
+  return s;
+}
+function pctChangeHtml(pc) {
+  const t = fmtPctChange(pc);
+  if (!t) return '';
+  const cls = pc > 0 ? 'up' : (pc < 0 ? 'dn' : '');
+  return ` <span class="pctv ${cls}">${t}</span>`;
+}
+function renderPairCard(def, p, i, row) {
+  const cols = def.items.map(it => {
+    const key = p + it.k, v = row[key], d = diffOf(i, key), pct = pctOf(i, key), tier = pctTier(pct, it.inv);
+    let dc = isNil(d) ? '' : (d > 0 ? 'up' : (d < 0 ? 'dn' : ''));
+    if (it.inv && dc) dc = dc === 'up' ? 'dn' : 'up';   // 跌停/极弱：增加利空(绿)、减少利好(红)
+    const w = Math.max(0, Math.min(100, pct == null ? 0 : pct));
+    return { it, key, v, d, pct, tier, dc, w };
+  });
+  return `<div class="mcard">
+    <div class="lab">${def.label}</div>
+    <div class="pairgrid">${cols.map(c => `
+      <div class="pcol">
+        <div class="pairlab">${c.it.short}</div>
+        <div class="val ${c.it.fixed || ''}">${cardValue({ kind: 'int' }, c.v)}</div>
+        <div class="chg ${c.dc}">较前日 ${cardDiff({ kind: 'int' }, c.d)}</div>
+      </div>`).join('')}
+    </div>
+    <div class="pctband dual">${cols.map(c => `
+      <div class="pctside" style="background:${c.tier.bg};color:${c.tier.fg}">
+        <div class="pctbar"><i style="width:${c.w}%"></i></div>
+        <div class="pctlab"><span>${c.pct == null ? '--' : c.pct.toFixed(0) + '%'}</span><span>${c.tier.txt}</span></div>
+      </div>`).join('')}
+    </div>
+  </div>`;
+}
+function renderCards(mode, sfx) {
+  const p = mode === 'auction' ? '竞价_' : '收盘_';
+  const i = state.cur, row = ROWS[i];
+  $('#g' + sfx).innerHTML = CARDS.map(def => {
+    if (def.kind === 'pair') return renderPairCard(def, p, i, row);
+    const key = p + def.k, v = row[key], d = diffOf(i, key), pct = pctOf(i, key);
+    const pc = pctChangeOf(i, key), tier = pctTier(pct, def.inv);
+    let dc = isNil(d) ? '' : (d > 0 ? 'up' : (d < 0 ? 'dn' : ''));
+    if (def.inv && dc) dc = dc === 'up' ? 'dn' : 'up';
+    // 全场涨跌比按阈值着色：<1 绿，>=1 红；其余卡片主值仍按较前日增减着色
+    const valCls = def.kind === 'ratio' ? (isNil(v) ? '' : (Number(v) >= 1 ? 'up' : 'dn')) : dc;
+    const label = def.label || def.k;
+    const w = Math.max(0, Math.min(100, pct == null ? 0 : pct));
+    return `<div class="mcard ${def.hl ? 'hl' : ''}">
+      <div class="lab">${label}</div>
+      <div class="val ${valCls}">${cardValue(def, v)}</div>
+      <div class="chg ${dc}">较前日 ${cardDiff(def, d)}${pctChangeHtml(pc)}</div>
+      <div class="pctband" style="background:${tier.bg};color:${tier.fg}">
+        <div class="pctbar"><i style="width:${w}%"></i></div>
+        <div class="pctlab"><span>窗口分位 ${pct == null ? '--' : pct.toFixed(0) + '%'}</span><span>${tier.txt}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ===== 盘面结构与情绪锚 ===== */
+function renderStructure(mode, sfx) {
+  const p = mode === 'auction' ? '竞价_' : '收盘_';
+  const row = ROWS[state.cur];
+  const idx = [['上证', p + '上证涨跌幅'], ['深证', p + '深证涨跌幅'], ['创业', p + '创业涨跌幅'], ['科创', p + '科创涨跌幅']];
+  const idxHtml = idx.map(([label, key]) => {
+    const v = row[key];
+    return `<div class="chip"><div class="k">${label}${mode === 'auction' ? '竞价' : '收盘'}涨跌幅</div><div class="v ${signCls(v)}">${isNil(v) ? '--' : signedPct(v, 2)}</div></div>`;
+  }).join('');
+  const heartFields = mode === 'auction'
+    ? [['核心溢价', '核心溢价'], ['妖股溢价', '妖股溢价']]
+    : [['核心赚钱', '核心赚钱'], ['核心承接', '核心承接'], ['妖股赚钱', '妖股赚钱'], ['妖股承接', '妖股承接']];
+  const heartHtml = heartFields.map(([label, k]) => {
+    const v = row[p + k];
+    return `<div class="chip"><div class="k">${label}</div><div class="v ${signCls(v)}">${isNil(v) ? '--' : signedNum(v, 2)}</div></div>`;
+  }).join('');
+  $('#struct' + sfx).innerHTML = `<div class="subgrid">
+    <div class="subbox">
+      <div class="subh">涨跌家数 &amp; 四大指数<span class="hint">单位：家 / %</span></div>
+      <div class="statrow">
+        <div class="stat"><span>上涨家数</span><b>${fmtInt(row[p + '上涨'])}</b></div>
+        <div class="stat"><span>下跌家数</span><b>${fmtInt(row[p + '下跌'])}</b></div>
+      </div>
+      <div class="chips" style="margin-top:8px">${idxHtml}</div>
+    </div>
+    <div class="subbox">
+      <div class="subh">养家心法 · ${mode === 'auction' ? '竞价' : '收盘'}<span class="hint">原表数值（百分点）</span></div>
+      <div class="chips">${heartHtml}</div>
+    </div>
+  </div>`;
+}
+
+/* ===== 趋势图（原生 SVG，v3.8 浅色风） ===== */
+function fmtTick(v) {
+  const a = Math.abs(v);
+  if (a >= 10000) return (v / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+  if (a >= 100) return String(Math.round(v));
+  if (a >= 10) return v.toFixed(1).replace(/\.0$/, '');
+  return v.toFixed(2).replace(/\.?0+$/, '');
+}
+function fmtTipVal(se, v) {
+  if (isNil(v)) return '--';
+  const n = Number(v), name = se.name || '';
+  if (name.indexOf('%') >= 0) return n.toFixed(2) + '%';
+  if (name.indexOf('亿') >= 0) return n.toFixed(2) + '亿';
+  if (name.indexOf('涨停') >= 0 || name.indexOf('跌停') >= 0) return fmtInt(n);
+  if (name.indexOf('情绪分') >= 0) return n.toFixed(1);
+  return n.toFixed(2);
+}
+function drawChart(el, opts) {
+  if (!el) return;
+  const dates = opts.dates || [];
+  const series = (opts.series || []).filter(s => s.values.some(v => !isNil(v)));
+  if (!series.length) { el.innerHTML = '<div class="empty">数据不足</div>'; return; }
+  const hasRight = series.some(s => s.axis === 'right');
+  const W = 680, H = 190, L = 46, R = hasRight ? 48 : 14, T = 18, B = 28;
+  const n = dates.length;
+  const calcRange = (list, zero) => {
+    let lo = Infinity, hi = -Infinity;
+    list.forEach(s => (s.fullValues || s.values).forEach(v => { if (!isNil(v)) { const x = Number(v); if (x < lo) lo = x; if (x > hi) hi = x; } }));
+    if (!isFinite(lo)) return { lo: 0, hi: 1 };
+    if (zero) lo = Math.min(0, lo);
+    if (hi === lo) hi = lo + 1;
+    const span = hi - lo;
+    if (zero) hi = hi + span * 0.06; else { lo -= span * 0.08; hi += span * 0.08; }
+    return { lo, hi };
+  };
+  const leftRange = opts.fixedRange || calcRange(series.filter(s => s.axis !== 'right'), opts.zero !== false);
+  const rightRange = hasRight ? calcRange(series.filter(s => s.axis === 'right'), true) : null;
+  const lo = leftRange.lo, hi = leftRange.hi;
+  const clipHigh = opts.clipHigh != null ? Number(opts.clipHigh) : null;
+  const clipVal = v => clipHigh != null ? Math.min(Number(v), clipHigh) : Number(v);
+  const slot = (W - L - R) / Math.max(1, n);
+  const X = i => L + slot * (i + 0.5);
+  const YL = v => H - B - (Number(v) - leftRange.lo) / (leftRange.hi - leftRange.lo) * (H - T - B);
+  const YR = hasRight ? (v => H - B - (Number(v) - rightRange.lo) / (rightRange.hi - rightRange.lo) * (H - T - B)) : YL;
+  const rightColor = (series.find(s => s.axis === 'right') || {}).color || '#60a5fa';
+  let s = '';
+  // 情绪分区背景（可选）
+  (opts.bands || []).forEach(b => {
+    const y0 = YL(b.hi), y1 = YL(b.lo);
+    s += `<rect x="${L}" y="${y0.toFixed(1)}" width="${W - L - R}" height="${Math.max(1, y1 - y0).toFixed(1)}" fill="${b.color}" opacity="${b.opacity != null ? b.opacity : 0.12}"/>`;
+    s += `<text x="${W - R - 4}" y="${((y0 + y1) / 2 + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="${b.color}">${esc(b.label || '')}</text>`;
+  });
+  // 网格与左轴刻度
+  for (let k = 0; k <= 3; k++) {
+    const val = leftRange.lo + (leftRange.hi - leftRange.lo) * k / 3, y = YL(val);
+    s += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" stroke="#eef0f4" stroke-width="1"/>`;
+    const tickTxt = leftRange.hi >= 10000 ? (val / 10000).toFixed(1).replace(/\.0$/, '') + '万' : fmtTick(val);
+    s += `<text x="${L - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#9ca3af">${tickTxt}</text>`;
+  }
+  // 副轴刻度（右侧）
+  if (hasRight) {
+    for (let k = 0; k <= 3; k++) {
+      const val = rightRange.lo + (rightRange.hi - rightRange.lo) * k / 3, y = YR(val);
+      const tickTxt = rightRange.hi >= 10000 ? (val / 10000).toFixed(1).replace(/\.0$/, '') + '万' : fmtTick(val);
+      s += `<text x="${W - R + 6}" y="${(y + 3).toFixed(1)}" text-anchor="start" font-size="9.5" fill="${rightColor}">${tickTxt}</text>`;
+    }
+  }
+  (opts.guides || []).forEach(g => {
+    if (g.v < lo || g.v > hi) return;
+    const y = YL(g.v);
+    s += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" stroke="${g.c}" stroke-dasharray="3 3" opacity=".6"/>`;
+    s += `<text x="${L - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="${g.c}">${g.t}</text>`;
+  });
+  // 数据：柱状先画、折线后画，避免柱子盖住叠加线
+  const drawList = series.filter(se => se.type === 'bar').concat(series.filter(se => se.type !== 'bar'));
+  drawList.forEach(se => {
+    const Y = se.axis === 'right' ? YR : YL;
+    if (se.type === 'bar') {
+      const bw = Math.max(1.5, slot * 0.62);
+      const axisLo = se.axis === 'right' ? rightRange.lo : leftRange.lo;
+      const baseVal = axisLo > 0 ? axisLo : 0;
+      const op = se.opacity != null ? se.opacity : 0.82;
+      se.values.forEach((v, i) => {
+        if (isNil(v)) return;
+        const num = Number(v), y = Math.min(Y(num), Y(baseVal)), h = Math.max(1, Math.abs(Y(num) - Y(baseVal)));
+        const c = se.colorFn ? se.colorFn(num) : se.color;
+        s += `<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${c}" opacity="${op}"/>`;
+      });
+    } else {
+      let d = '', started = false;
+      se.values.forEach((v, i) => { if (isNil(v)) { started = false; return; } d += `${started ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(clipVal(v)).toFixed(1)} `; started = true; });
+      s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${se.dash ? ` stroke-dasharray="${se.dash}"` : ''}/>`;
+      // 超过当前 Y 轴上限的值：截顶并在顶部画 ▲ 标记，悬浮仍显示真实值
+      if (clipHigh != null) {
+        const yTop = Y(clipHigh);
+        se.values.forEach((v, i) => {
+          if (isNil(v) || Number(v) <= clipHigh) return;
+          const xx = X(i);
+          s += `<path d="M${xx.toFixed(1)} ${(yTop + 1).toFixed(1)} l3.6 6 h-7.2 z" fill="${se.color}" opacity=".9"/>`;
+        });
+      }
+      let last = -1;
+      for (let i = n - 1; i >= 0; i--) { if (!isNil(se.values[i])) { last = i; break; } }
+      if (last >= 0) s += `<circle cx="${X(last).toFixed(1)}" cy="${Y(clipVal(se.values[last])).toFixed(1)}" r="3.2" fill="${se.color}" stroke="#fff" stroke-width="1.5"/>`;
+    }
+  });
+  // x 轴日期（首/中/末）
+  const idxs = n >= 5 ? [0, Math.floor((n - 1) / 2), n - 1] : [...new Set([0, n - 1])];
+  idxs.forEach((idx, pos) => {
+    const anchor = pos === 0 ? 'start' : (pos === idxs.length - 1 ? 'end' : 'middle');
+    s += `<text x="${X(idx).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}" font-size="9.5" fill="#9ca3af">${String(dates[idx] || '').slice(5)}</text>`;
+  });
+  let legend = '';
+  if (series.length > 1) legend = '<div class="legend">' + series.map(se => `<span><i style="background:${se.color}"></i>${se.name}</span>`).join('') + '</div>';
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(opts.aria || '趋势图')}">${s}</svg>` + legend;
+  /* ===== 图表交互：十字线 + 数据浮窗 + 点击联动日期 ===== */
+  el.style.position = 'relative';
+  const svg = el.querySelector('svg');
+  if (!svg) return;
+  const tip = document.createElement('div');
+  tip.className = 'chart-tip';
+  el.appendChild(tip);
+  const cross = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  cross.setAttribute('y1', T); cross.setAttribute('y2', H - B);
+  cross.setAttribute('stroke', '#94a3b8'); cross.setAttribute('stroke-width', '1');
+  cross.setAttribute('stroke-dasharray', '3 3'); cross.setAttribute('pointer-events', 'none');
+  cross.style.display = 'none';
+  svg.appendChild(cross);
+  const dots = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  dots.setAttribute('pointer-events', 'none');
+  svg.appendChild(dots);
+  let hoverIdx = -1, downPos = null, suppressClick = false, touchHideTimer = null;
+  const hideTip = () => { cross.style.display = 'none'; dots.innerHTML = ''; tip.style.display = 'none'; };
+  const showTip = (clientX, clientY) => {
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX; pt.y = clientY;
+    const loc = pt.matrixTransform(ctm.inverse());
+    let idx = Math.floor((loc.x - L) / slot);
+    idx = Math.max(0, Math.min(n - 1, idx));
+    hoverIdx = idx;
+    const cx = X(idx);
+    cross.setAttribute('x1', cx.toFixed(1)); cross.setAttribute('x2', cx.toFixed(1));
+    cross.style.display = '';
+    dots.innerHTML = series.filter(se => se.type !== 'bar').map(se => {
+      const v = se.values[idx]; if (isNil(v)) return '';
+      const yy = (se.axis === 'right' ? YR : YL)(clipVal(v));
+      return `<circle cx="${cx.toFixed(1)}" cy="${yy.toFixed(1)}" r="3.4" fill="${se.color}" stroke="#fff" stroke-width="1.5"/>`;
+    }).join('');
+    tip.innerHTML = `<b>${esc(dates[idx] || '')}</b>` + series.map(se => {
+      const raw = se.values[idx];
+      const extra = (!isNil(raw) && clipHigh != null && Number(raw) > clipHigh) ? ' ▲' : '';
+      return `<div class="tip-row"><span><i style="background:${se.color}"></i>${esc(se.name)}</span><span>${fmtTipVal(se, raw)}${extra}</span></div>`;
+    }).join('');
+    tip.style.display = 'block';
+    const er = el.getBoundingClientRect();
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = clientX - er.left + 12;
+    if (left + tw > el.clientWidth - 4) left = clientX - er.left - tw - 12;
+    left = Math.max(4, Math.min(el.clientWidth - tw - 4, left));
+    let top = clientY - er.top - th - 10;
+    if (top < 4) top = clientY - er.top + 14;
+    top = Math.max(4, Math.min(el.clientHeight - th - 4, top));
+    tip.style.left = left + 'px'; tip.style.top = top + 'px';
+  };
+  svg.addEventListener('pointerdown', e => {
+    if (touchHideTimer) { clearTimeout(touchHideTimer); touchHideTimer = null; }
+    downPos = { x: e.clientX, y: e.clientY };
+    suppressClick = false;
+    if (e.pointerType === 'touch') showTip(e.clientX, e.clientY);
+  });
+  svg.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch' && !downPos) return;
+    if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 8) suppressClick = true;
+    showTip(e.clientX, e.clientY);
+  });
+  svg.addEventListener('pointerup', e => {
+    downPos = null;
+    if (e.pointerType === 'touch') {
+      if (suppressClick) hideTip();
+      else touchHideTimer = setTimeout(() => { if (!downPos) hideTip(); }, 1500);
+    }
+  });
+  svg.addEventListener('pointercancel', () => { downPos = null; hideTip(); });
+  svg.addEventListener('pointerleave', () => { if (!downPos) hideTip(); });
+  svg.addEventListener('click', e => {
+    if (suppressClick) { suppressClick = false; return; }
+    if (hoverIdx < 0) showTip(e.clientX, e.clientY);
+    if (hoverIdx >= 0 && dates[hoverIdx]) setDate(dates[hoverIdx]);
+  });
+}
+function renderCharts(mode, sfx) {
+  const i = state.cur, span = state.win === 'all' ? ROWS.length : Math.min(state.win, ROWS.length);
+  const start = Math.max(0, i + 1 - span);
+  const seg = ROWS.slice(start, i + 1), dates = seg.map(r => r['日期']);
+  const p = mode === 'auction' ? '竞价_' : '收盘_';
+  const last = seg[seg.length - 1];
+  const amt = seg.map(r => r[p + '总额']);
+  const amtFull = ROWS.map(r => r[p + '总额']);
+  $('#h_amt' + sfx).textContent = `近${seg.length}日 · 最新 ${isNil(last[p + '总额']) ? '--' : Number(last[p + '总额']).toFixed(2) + '亿'}`;
+  drawChart($('#ch_amt' + sfx), { dates, zero: true, aria: '成交总额趋势', series: [{ name: '总额(亿)', type: 'bar', color: '#2563eb', values: amt, fullValues: amtFull }] });
+
+  const ratio = seg.map(r => r[p + '全场涨跌比']);
+  const ratioFull = ROWS.map(r => r[p + '全场涨跌比']);
+  $('#h_ratio' + sfx).textContent = `近${seg.length}日 · 最新 ${fmtNum(last[p + '全场涨跌比'])}（红≥1 · 绿<1）`;
+  drawChart($('#ch_ratio' + sfx), { dates, zero: true, aria: '涨跌比趋势', guides: [{ v: 1, c: '#9ca3af', t: '1' }],
+    series: [{ name: '涨跌比', type: 'bar', color: '#12924a', colorFn: v => v >= 1 ? '#d92020' : '#12924a', values: ratio, fullValues: ratioFull }] });
+
+  $('#h_lim' + sfx).textContent = `最新 涨停 ${fmtInt(last[p + '涨停'])} · 跌停 ${fmtInt(last[p + '跌停'])}`;
+  drawChart($('#ch_lim' + sfx), { dates, zero: true, aria: '涨跌停趋势', series: [
+    { name: '涨停', type: 'line', color: '#d92020', values: seg.map(r => r[p + '涨停']), fullValues: ROWS.map(r => r[p + '涨停']) },
+    { name: '跌停', type: 'line', color: '#12924a', values: seg.map(r => r[p + '跌停']), fullValues: ROWS.map(r => r[p + '跌停']) }
+  ] });
+
+  $('#h_top' + sfx).textContent = `最新 ${fmtNum(last[p + '前15占比'])}% · 成交额 ${isNil(last[p + '总额']) ? '--' : Number(last[p + '总额']).toFixed(2) + '亿'}`;
+  drawChart($('#ch_top' + sfx), { dates, zero: false, aria: '前15占比与成交额趋势', series: [
+    { name: '前15占比 %', type: 'line', color: '#7c3aed', values: seg.map(r => r[p + '前15占比']), fullValues: ROWS.map(r => r[p + '前15占比']) },
+    { name: '成交额(亿·右轴)', type: 'bar', axis: 'right', color: '#60a5fa', opacity: 0.28, values: amt, fullValues: amtFull }
+  ] });
+}
+
+function renderCombinedRatio() {
+  const i = state.cur, span = state.win === 'all' ? ROWS.length : Math.min(state.win, ROWS.length);
+  const start = Math.max(0, i + 1 - span);
+  const seg = ROWS.slice(start, i + 1), dates = seg.map(r => r['日期']);
+  const last = seg[seg.length - 1];
+  const cap = state.ratioCap === 'auto' ? null : Number(state.ratioCap);
+  let maxA = null, maxC = null;
+  seg.forEach(r => {
+    const a = r['竞价_全场涨跌比'], c = r['收盘_全场涨跌比'];
+    if (!isNil(a) && (maxA == null || Number(a) > maxA)) maxA = Number(a);
+    if (!isNil(c) && (maxC == null || Number(c) > maxC)) maxC = Number(c);
+  });
+  const clipped = cap != null && seg.some(r => (!isNil(r['竞价_全场涨跌比']) && Number(r['竞价_全场涨跌比']) > cap) || (!isNil(r['收盘_全场涨跌比']) && Number(r['收盘_全场涨跌比']) > cap));
+  $$('#ratioCapSeg button').forEach(b => b.classList.toggle('on', String(state.ratioCap) === b.dataset.cap));
+  $('#h_ratio12').textContent = `近${seg.length}日 · 竞价 ${fmtNum(last['竞价_全场涨跌比'])} / 收盘 ${fmtNum(last['收盘_全场涨跌比'])} · 区间最高 竞价 ${fmtNum(maxA, 1)} / 收盘 ${fmtNum(maxC, 1)}${clipped ? ' · 超' + cap + '截顶▲' : ''}`;
+  const opts = {
+    dates, zero: true, aria: '竞价与收盘涨跌比折线趋势',
+    guides: [{ v: 1, c: '#9ca3af', t: '1' }],
+    series: [
+      { name: '竞价涨跌比', type: 'line', color: '#ff7f0e', dash: '5 4', values: seg.map(r => r['竞价_全场涨跌比']), fullValues: ROWS.map(r => r['竞价_全场涨跌比']) },
+      { name: '收盘涨跌比', type: 'line', color: '#1f77b4', values: seg.map(r => r['收盘_全场涨跌比']), fullValues: ROWS.map(r => r['收盘_全场涨跌比']) }
+    ]
+  };
+  if (cap != null) { opts.fixedRange = { lo: 0, hi: cap }; opts.clipHigh = cap; }
+  drawChart($('#ch_ratio12'), opts);
+}
+
+/* ===== 情绪分（Streamlit 情绪深度分析同口径） ===== */
+function calcSentimentScores() {
+  // 与 ui/ui_sentiment_analysis_deep.py 的 calc_sentiment_score 一致：
+  // 各指标先做近 10 日滚动百分位（极弱/跌停反向），再对可用指标取均值。
+  // 收盘 6 项（总表齐全）；竞价 5 项（总表无 竞价_核心赚钱，Streamlit 同样自动跳过）。
+  const res = { close: [], auction: [] };
+  const modes = [
+    { key: 'close', prefix: '收盘_' },
+    { key: 'auction', prefix: '竞价_' }
+  ];
+  modes.forEach(({ key, prefix }) => {
+    const cols = SENT_COLS.map(c => prefix + c).filter(c => ROWS.some(r => !isNil(r[c])));
+    const pctMap = {};
+    cols.forEach(col => {
+      const isRev = SENT_REVERSE.some(x => col.includes(x));
+      pctMap[col] = ROWS.map((r, i) => {
+        if (isNil(r[col])) return null;
+        const arr = [];
+        for (let k = Math.max(0, i - SENT_WINDOW + 1); k <= i; k++) {
+          const v = ROWS[k][col];
+          if (!isNil(v)) arr.push(Number(v));
+        }
+        if (!arr.length) return null;
+        const pct = arr.filter(x => x <= Number(r[col])).length / arr.length * 100;
+        return isRev ? 100 - pct : pct;
+      });
+    });
+    res[key] = ROWS.map((r, i) => {
+      const vals = cols.map(c => pctMap[c][i]).filter(v => v != null);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    });
+  });
+  return res;
+}
+function sentZone(v) {
+  if (isNil(v)) return '--';
+  if (v <= 20) return '冰点';
+  if (v <= 40) return '偏冷';
+  if (v <= 60) return '中性';
+  if (v <= 80) return '偏暖';
+  return '过热';
+}
+function renderSentiment() {
+  if (!SENTIMENT) SENTIMENT = calcSentimentScores();
+  const row = ROWS[state.cur], i = state.cur;
+  const cs = SENTIMENT.close[i], as = SENTIMENT.auction[i];
+  const span = state.win === 'all' ? ROWS.length : Math.min(state.win, ROWS.length);
+  const start = Math.max(0, i + 1 - span);
+  const segEnd = i + 1;
+  const dates = ROWS.slice(start, segEnd).map(r => r['日期']);
+  const closeVals = SENTIMENT.close.slice(start, segEnd);
+  const aucVals = SENTIMENT.auction.slice(start, segEnd);
+  $('#h_sent').textContent = `${row['日期']} · 收盘 ${isNil(cs) ? '--' : cs.toFixed(1) + '（' + sentZone(cs) + '）'} · 竞价 ${isNil(as) ? '--' : as.toFixed(1) + '（' + sentZone(as) + '）'} · 近 ${dates.length} 日`;
+  drawChart($('#ch_sent'), {
+    dates,
+    fixedRange: { lo: 0, hi: 100 },
+    zero: false,
+    bands: SENT_ZONES,
+    aria: '收盘与竞价情绪综合分趋势',
+    series: [
+      { name: '收盘情绪分', type: 'line', color: '#1f77b4', values: closeVals, fullValues: SENTIMENT.close },
+      { name: '竞价情绪分', type: 'line', color: '#ff7f0e', dash: '5 4', values: aucVals, fullValues: SENTIMENT.auction }
+    ]
+  });
+}
+
+/* ===== 情绪分位 ===== */
+function fmtMetric(k, v, dash = '--') {
+  if (isNil(v)) return dash;
+  if (k === '前15占比') return Number(v).toFixed(2) + '%';
+  if (['涨停', '跌停', '强力', '极弱'].includes(k)) return fmtInt(v);
+  if (['核心溢价', '核心赚钱', '核心承接', '妖股溢价', '妖股赚钱', '妖股承接'].includes(k)) return signedNum(v, 2);
+  return Number(v).toFixed(2);
+}
+const INV_METRICS = new Set(['跌停', '极弱']);   // 反向指标：分位越高越弱
+const PCT_ITEMS = ['总额', '上海额', '创业额', '科创额', '全场涨跌比', '上海涨跌比', '创业涨跌比', '科创涨跌比', '涨停', '跌停', '强力', '极弱', '前15占比'];
+const PCT_HEART = { close: ['核心溢价', '核心赚钱', '核心承接', '妖股溢价', '妖股赚钱', '妖股承接'], auction: ['核心溢价', '妖股溢价'] };
+function renderPct() {
+  const mode = state.pctMode, p = mode === 'auction' ? '竞价_' : '收盘_';
+  const i = state.cur, row = ROWS[i], w = Math.min(WIN, i + 1);
+  const items = PCT_ITEMS.concat(PCT_HEART[mode]);
+  let h = `<div class="hint" style="margin-bottom:8px;line-height:1.6">P10 / P50 / P90 = 全样本（本页 ${ROWS.length} 日）分位基准；最后一列 = 当前值在最近 ${w} 日窗口内的分位（含当日）。两者基准不同，不直接横向比较数值大小。</div>`;
+  h += '<div class="tblwrap"><table><thead><tr><th>指标</th><th class="n">当前值</th><th class="n">全样本P10</th><th class="n">全样本P50</th><th class="n">全样本P90</th><th class="n">近' + w + '日分位</th></tr></thead><tbody>';
+  items.forEach(k => {
+    const col = p + k;
+    const full = ROWS.map(r => r[col]).filter(v => !isNil(v) && !Number.isNaN(Number(v))).map(Number);
+    const curVal = row[col], rank = pctOf(i, col), tier = pctTier(rank, INV_METRICS.has(k));
+    h += `<tr><td>${k}</td><td class="n">${fmtMetric(k, curVal)}</td><td class="n">${fmtMetric(k, quantile(full, .1))}</td><td class="n">${fmtMetric(k, quantile(full, .5))}</td><td class="n">${fmtMetric(k, quantile(full, .9))}</td><td class="n"><span class="pctpill" style="background:${tier.bg};color:${tier.fg}">${rank == null ? '--' : rank.toFixed(0) + '%'} ${tier.txt}</span></td></tr>`;
+  });
+  h += '</tbody></table></div>';
+  $('#pctPanel').innerHTML = h;
+  $('#sec3Date').textContent = row['日期'] + ' · ' + (mode === 'auction' ? '竞价' : '收盘');
+  $$('#pctMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+}
+
+/* ===== 全字段明细 ===== */
+function buildGroups() {
+  const cols = ORIG_COLS.filter(c => c !== '日期');
+  return {
+    all: { cols: ['日期', ...cols] },
+    auction: { cols: ['日期', ...cols.filter(c => c.startsWith('竞价_'))] },
+    close: { cols: ['日期', ...cols.filter(c => c.startsWith('收盘_'))] },
+    heart: { cols: ['日期', ...cols.filter(c => c.includes('溢价') || c.includes('赚钱') || c.includes('承接'))] },
+    cross: { cols: ['日期', ...cols.filter(c => c.endsWith('_diff') || c.includes('资金增减') || c.includes('增减幅'))] },
+    meta: { cols: ['日期', ...cols.filter(c => ['跨日基准', 'V3原来源', '数据版本', '质量标记'].includes(c))] }
+  };
+}
+let GROUPS = {};
+function cellClass(c, v) {
+  if (isNil(v) || typeof v === 'string') return '';
+  if (c.includes('涨跌幅') || c.endsWith('_增减幅') || c.endsWith('_diff') || c.includes('资金增减') || c.includes('溢价') || c.includes('赚钱') || c.includes('承接')) return 'n ' + signCls(v);
+  if (c.includes('涨跌比')) return 'n ' + (Number(v) >= 1 ? 'up' : 'dn');
+  return 'n';
+}
+function fmtCell(c, v) {
+  if (isNil(v)) return '--';
+  if (typeof v === 'string') return esc(v);
+  const n = Number(v);
+  if (c.endsWith('_增减幅')) return signedRatioPct(n, 2);
+  if (c.includes('涨跌幅')) return signedPct(n, 2);
+  if (c.endsWith('_diff')) return c.includes('额_diff') ? signedNum(n, 2) : signedNum(n, 0);
+  if (c.includes('资金增减')) return signedNum(n, 2);
+  if (c.includes('涨跌比')) return n.toFixed(2);
+  if (c.includes('前15占比')) return n.toFixed(2) + '%';
+  if (c.includes('溢价') || c.includes('赚钱') || c.includes('承接')) return signedNum(n, 2);
+  if (/涨停|跌停|强力|极弱|上涨|下跌/.test(c)) return String(Math.round(n));
+  return n.toFixed(2);
+}
+function renderDetail() {
+  const set = GROUPS[state.group] || GROUPS.all;
+  const cols = set.cols;
+  $$('#detailGroups button').forEach(b => b.classList.toggle('on', b.dataset.group === state.group));
+  const q = state.q.trim().toLowerCase();
+  const rows = ROWS.slice().reverse().filter(r => !q || String(r['日期']).toLowerCase().includes(q));
+  let h = '<thead><tr>' + cols.map(c => `<th>${esc(c)}</th>`).join('') + '</tr></thead><tbody>';
+  if (!rows.length) h += `<tr><td colspan="${cols.length}" style="text-align:center;color:var(--sub);padding:18px">没有匹配日期</td></tr>`;
+  else rows.forEach(r => {
+    const sel = r['日期'] === ROWS[state.cur]['日期'] ? ' class="sel"' : '';
+    h += `<tr data-date="${esc(r['日期'])}"${sel}>` + cols.map(c => c === '日期'
+      ? `<td class="date-cell">${esc(r[c])}</td>`
+      : `<td class="${cellClass(c, r[c])}">${fmtCell(c, r[c])}</td>`).join('') + '</tr>';
+  });
+  h += '</tbody>';
+  $('#detailTbl').innerHTML = h;
+  const metricCount = cols[0] === '日期' ? cols.length - 1 : cols.length;
+  $('#detailCount').textContent = `显示 ${rows.length} / ${ROWS.length} 日 · ${metricCount} 个字段`;
+}
+function scrollDetailToSelected() {
+  const wrap = $('#detailWrap'); if (!wrap) return;
+  const tr = wrap.querySelector('tbody tr.sel'); if (!tr) { wrap.scrollTop = 0; return; }
+  const top = tr.getBoundingClientRect().top - wrap.getBoundingClientRect().top + wrap.scrollTop;
+  wrap.scrollTop = Math.max(0, top - 80);
+}
+
+/* ===== 口径说明 ===== */
+function renderNote() {
+  $('#noteBox').innerHTML = `
+    <h4>数据来源</h4>
+    <p>本页直接读取随 Pages artifact 同源部署的情绪总表 <code>daily_sentiment_trend.csv</code>（由 GitHub Actions 原样复制，不转 JSON、不提交进 Git 仓库）：共读取全部 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，仅在浏览器内解析计算、不写回数据。</p>
+    <h4>总表 69 列结构</h4>
+    <ul>
+      <li><b>日期</b>：1 列</li>
+      <li><b>竞价盘面</b>：19 列（总额 / 上海额 / 创业额 / 科创额；涨停 / 跌停 / 强力 / 极弱；上涨 / 下跌；全场 / 上海 / 创业 / 科创涨跌比；前15占比；上证 / 深证 / 创业 / 科创涨跌幅）</li>
+      <li><b>收盘盘面</b>：19 列，字段同构</li>
+      <li><b>养家心法</b>：8 列（竞价核心溢价、竞价妖股溢价；收盘核心溢价 / 核心赚钱 / 核心承接、妖股溢价 / 妖股赚钱 / 妖股承接）</li>
+      <li><b>跨日派生</b>：18 列（竞价 / 收盘各自的资金增减、增减幅，以及上海 / 创业 / 科创额、涨停 / 跌停 / 强力 / 极弱 diff）</li>
+      <li><b>说明</b>：4 列（跨日基准、V3原来源、数据版本、质量标记）</li>
+    </ul>
+    <h4>单位与显示规则</h4>
+    <ul>
+      <li>成交额单位：亿元；涨跌比 = 上涨家数 / 下跌家数；前15占比 = 成交额 Top15 占全场比例（%）。</li>
+      <li><code>*涨跌幅</code> 原表已是百分数（如 -0.29 显示为 -0.29%）；<code>*增减幅</code> 原表为小数，页面按 ×100% 显示；<code>*_diff</code> 保留原单位（额类为亿元，家数为家）。</li>
+      <li>心法列（溢价 / 赚钱 / 承接）原表为百分点，保留符号；空值显示 <code>--</code>，表示缺失或未采集，<b>不是 0</b>。</li>
+      <li><b>反向指标</b>（跌停、极弱）：数值/分位越高越弱，颜色与档位词反向处理——环比增加显示绿、减少显示红；窗口分位高分位=冰点（绿）、低分位=强势（红）。其余指标仍为增加红、减少绿。</li>
+      <li>红涨绿跌：涨跌幅、溢价、diff 等按正负着色；<b>全场涨跌比</b>卡片主值 &lt;1 标绿、≥1 标红；卡片“较前日”里的<b>百分比</b>按自身正负着色（正红负绿）；环比数值仅表示较前日增加（红）或减少（绿），不代表好坏。</li>
+      <li>“窗口分位”= 当前值在最近 ${WIN} 个交易日（含所选交易日）窗口内的百分位（越大越靠区间上沿）；“全样本”= 本页 ${ROWS.length} 日。</li>
+      <li><b>卡片环比百分比</b>：括号里的百分比 =（当日值 − 前日值）÷ |前日值| × 100%，与 v3.8 看板“增减幅”同口径；前日为 0 或缺失时不显示百分比，涨跌家数类超过 ±999% 截断显示为 ±999%+。</li>
+      <li><b>合并卡片</b>：涨停 / 跌停合并为一张卡片，强势≥7% / 极弱≤-7% 合并为一张卡片；两列分别显示数值、较前日变化（不计算百分比）和各自窗口分位条。</li>
+      <li><b>窗口分位冷热配色</b>（同 v3.8）：≥80% 强势（红底）、60–80% 偏强（黄底）、40–60% 中性（灰底）、20–40% 偏弱（蓝底）、≤20% 冰点（绿底）；分位条长度 = 分位数值，颜色随档位变化。该配色只表示当前值在近 ${WIN} 日区间中的相对位置，不构成买卖判断。</li>
+    </ul>
+    <h4>日期导航</h4>
+    <ul>
+      <li>顶部下拉按月分组选择交易日；<b>◀ / ▶</b> 逐日切换；“最新”回到最新交易日；键盘 <code>←</code> <code>→</code> 同样可用。</li>
+      <li>切换日期会联动所有标签页（卡片、盘面结构、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
+      <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标 + 盘面结构，再是竞价核心指标 + 盘面结构；趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
+      <li><b>合并涨跌比折线</b>默认 Y 轴 0–3 放大 0–1 常见的正常区间，可切 0–2 / 0–3 / 0–5 / 全量；超过上限的极致值截顶并在顶部用对应颜色 ▲ 标出，悬浮浮窗仍显示真实值，标题同时给出当前窗口的区间最高值。</li>
+      <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日），情绪分图表与下方成交额、涨跌比、涨跌停、前15占比图表共用同一个窗口选择；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
+    </ul>
+    <h4>使用提示</h4>
+    <ul>
+      <li>“明细”默认展示全部列，可按竞价 / 收盘 / 心法 / 跨日 / 说明分组，输入日期关键字筛选；手机上表头横向滑动，首列日期固定。</li>
+      <li>总览页第一张“收盘 / 竞价情绪分趋势”与 Streamlit「情绪深度分析」同口径，直接由总表原始列实时计算（总表本身不存情绪分列）：收盘 6 项指标、竞价 5 项指标（总表无竞价_核心赚钱），各做近 10 日滚动百分位（极弱/跌停反向）后取均值，窗口可选 60 / 120 / 全部；卡片分位为本页实时按原始列算出的窗口分位。</li>
+      <li><b>竞价 / 收盘显示与回退规则</b>：交易日 09:25 采集竞价、15:45 采集收盘；情绪总表同一日期先有竞价列，收盘采集后补齐收盘列。页面用当天行判断阶段：<code>收盘_总额</code> 或 <code>收盘_全场涨跌比</code> 有值 → 正常显示“收盘 + 竞价”；两者都为空且竞价有值 → 隐藏收盘区、标题提示“竞价（今日收盘尚未生成）”，情绪分位页自动切到竞价口径。历史日期同理（缺收盘的日子按竞价展示）。</li>
+      <li><b>自动刷新</b>：页面在交易日 09:26–09:40（竞价）、15:45–16:15（收盘）两个窗口内轮询同源 CSV；探测到当天对应数据已上线后自动清缓存并强刷一次，避免收盘数据尚未部署时刷到旧表。平时也可随时点右上角 ⟳ 手动强制刷新。</li>
+    </ul>`;
+}
+
+/* ===== 页面控制 ===== */
+function updateBanner() {
+  const row = ROWS[state.cur] || {};
+  const hasClose = !isNil(row['收盘_总额']) || !isNil(row['收盘_全场涨跌比']);
+  const hasAuction = !isNil(row['竞价_总额']) || !isNil(row['竞价_全场涨跌比']);
+  let t = !hasClose && hasAuction ? '总览 · 竞价（今日收盘尚未生成）' : '总览 · 收盘 + 竞价';
+  if (state.page === 'p2') t = '情绪分位 · ' + (state.pctMode === 'auction' ? '竞价' : '收盘');
+  else if (state.page === 'p3') t = '全字段明细 · 69 列总表';
+  else if (state.page === 'p4') t = '口径说明';
+  $('#banTitle').textContent = t;
+}
+function render() {
+  const row = ROWS[state.cur], dt = row['日期'];
+  // 当日只有竞价、收盘尚未计算时，隐藏收盘卡片区块；趋势图保持显示（2026-12-28）
+  const hasClose = !isNil(row['收盘_总额']) || !isNil(row['收盘_全场涨跌比']);
+  const hasAuction = !isNil(row['竞价_总额']) || !isNil(row['竞价_全场涨跌比']);
+  $('#closeOverview').style.display = hasClose ? '' : 'none';
+  // 当日收盘尚未生成、仅有竞价时，情绪分位页自动切到竞价口径
+  if (!hasClose && hasAuction) state.pctMode = 'auction';
+  $('#dateSel').value = dt;
+  $('#banDate').textContent = dt;
+  $('#banRange').textContent = ROWS[0]['日期'] + ' ~ ' + ROWS[ROWS.length - 1]['日期'] + '（' + ROWS.length + '日）';
+  updateBanner();
+  $('#sec1Date').textContent = dt; $('#sec2Date').textContent = dt;
+  $('#sec1Trend').textContent = dt;
+  syncWinSeg();
+  renderCards('close', '1'); renderStructure('close', '1'); renderCharts('close', '1');
+  renderCards('auction', '2'); renderStructure('auction', '2'); renderCharts('auction', '2');
+  renderCombinedRatio(); renderSentiment(); renderPct(); renderDetail();
+  $('#prevBtn').disabled = state.cur <= 0;
+  $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
+  const fprev = $('#fPrevBtn'), fnext = $('#fNextBtn');
+  if (fprev) fprev.disabled = state.cur <= 0;
+  if (fnext) fnext.disabled = state.cur >= ROWS.length - 1;
+  $('#foot').innerHTML = `A股情绪总表 · 本地数据版（同源刷新 / 本地CSV导入）· 可安装到桌面/主屏幕 · 数据源 daily_sentiment_trend.csv（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 源文件更新 ${esc(DATA.updated || '--')}`;
+}
+function syncDateOptions() {
+  const sel = $('#dateSel'), groups = [], map = {};
+  ROWS.slice().reverse().forEach(r => {
+    const m = r['日期'].slice(0, 7);
+    if (!map[m]) { map[m] = []; groups.push(m); }
+    map[m].push(r['日期']);
+  });
+  sel.innerHTML = groups.map(m => `<optgroup label="${m}">` + map[m].map(d => `<option value="${d}">${d}</option>`).join('') + '</optgroup>').join('');
+  sel.value = ROWS[state.cur]['日期'];
+}
+function stepDate(delta) {
+  const n = Math.max(0, Math.min(ROWS.length - 1, state.cur + delta));
+  if (n === state.cur) return;
+  state.cur = n; render();
+  if (state.page === 'p3') requestAnimationFrame(scrollDetailToSelected);
+}
+function setDate(dt) {
+  const i = ROWS.findIndex(r => r['日期'] === dt);
+  if (i < 0 || i === state.cur) return;
+  state.cur = i; render();
+  if (state.page === 'p3') requestAnimationFrame(scrollDetailToSelected);
+}
+function showPage(page) {
+  state.page = page;
+  $$('#tabs .tab').forEach(x => x.classList.toggle('on', x.dataset.page === page));
+  $$('.page').forEach(p => p.classList.toggle('on', p.id === page));
+  updateBanner();
+}
+
+function syncWinSeg() {
+  $$('.chartWin button').forEach(b => b.classList.toggle('on', String(state.win) === b.dataset.win || (state.win === 'all' && b.dataset.win === 'all')));
+}
+function bind() {
+  $('#tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) showPage(t.dataset.page); });
+  $('#dateSel').addEventListener('change', e => setDate(e.target.value));
+  $('#prevBtn').addEventListener('click', () => stepDate(-1));
+  $('#nextBtn').addEventListener('click', () => stepDate(1));
+  $('#latestBtn').addEventListener('click', () => { if (state.cur !== ROWS.length - 1) { state.cur = ROWS.length - 1; render(); } });
+  $$('.chartWin').forEach(seg => seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const w = b.dataset.win; state.win = w === 'all' ? 'all' : Number(w);
+    syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2'); renderCombinedRatio(); renderSentiment();
+  }));
+  $('#ratioCapSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.ratioCap = b.dataset.cap === 'auto' ? 'auto' : Number(b.dataset.cap); renderCombinedRatio(); });
+  $('#pctMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.pctMode = b.dataset.mode; renderPct(); updateBanner(); });
+  $('#detailGroups').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.group = b.dataset.group; renderDetail(); });
+  $('#detailSearch').addEventListener('input', e => { state.q = e.target.value; renderDetail(); });
+  $('#detailTbl').addEventListener('click', e => { const tr = e.target.closest('tr[data-date]'); if (tr) setDate(tr.dataset.date); });
+  document.addEventListener('keydown', e => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+    if (e.key === 'ArrowLeft') { stepDate(-1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { stepDate(1); e.preventDefault(); }
+  });
+}
+
+/* ===== 顶栏：上滑隐藏，下滑呼出 ===== */
+(function(){
+  const topbar = document.querySelector('.topbar');
+  if (!topbar) return;
+  let lastY = window.scrollY || 0;
+  let ticking = false;
+  const update = () => {
+    const y = Math.max(0, window.scrollY || window.pageYOffset || 0);
+    const dy = y - lastY;
+    if (y <= 18) topbar.classList.remove('nav-hidden');
+    else if (dy > 3 && y > 60) topbar.classList.add('nav-hidden');
+    else if (dy < -3) topbar.classList.remove('nav-hidden');
+    lastY = y;
+    ticking = false;
+  };
+  window.addEventListener('scroll', () => {
+    if (!ticking) { ticking = true; requestAnimationFrame(update); }
+  }, { passive: true });
+})();
+
+/* ===== 悬浮可拖动日期切换 + 沉浸/全屏 ===== */
+(function(){
+  const nav = document.getElementById('floatNav');
+  const grip = document.getElementById('floatGrip');
+  const fprev = document.getElementById('fPrevBtn');
+  const fnext = document.getElementById('fNextBtn');
+  const fsBtn = document.getElementById('fsBtn');
+  if (!nav) return;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const KEY = 'stock_float_nav_pos_v1';
+  function place(left, top, save) {
+    const r = nav.getBoundingClientRect();
+    const maxL = Math.max(4, window.innerWidth - r.width - 4);
+    const maxT = Math.max(4, window.innerHeight - r.height - 4);
+    const l = clamp(left, 4, maxL), t = clamp(top, 4, maxT);
+    nav.style.left = l + 'px'; nav.style.top = t + 'px';
+    nav.style.right = 'auto'; nav.style.bottom = 'auto';
+    if (save) { try { localStorage.setItem(KEY, JSON.stringify({ left: l, top: t })); } catch (_) {} }
+  }
+  try {
+    const pos = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (pos && Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+      requestAnimationFrame(() => place(pos.left, pos.top, false));
+    }
+  } catch (_) {}
+  window.addEventListener('resize', () => {
+    if (nav.style.left) place(parseFloat(nav.style.left), parseFloat(nav.style.top), false);
+  });
+
+  let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+  if (grip) {
+    grip.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const r = nav.getBoundingClientRect();
+      dragging = true; sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+      nav.classList.add('dragging');
+      try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    grip.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      place(ox + (e.clientX - sx), oy + (e.clientY - sy), false);
+    });
+    const end = e => {
+      if (!dragging) return;
+      dragging = false; nav.classList.remove('dragging');
+      try { grip.releasePointerCapture(e.pointerId); } catch (_) {}
+      place(parseFloat(nav.style.left), parseFloat(nav.style.top), true);
+    };
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+  }
+  if (fprev) fprev.addEventListener('click', () => stepDate(-1));
+  if (fnext) fnext.addEventListener('click', () => stepDate(1));
+  if (fsBtn) {
+    const isFull = () => document.fullscreenElement || document.webkitFullscreenElement;
+    const syncFs = () => { fsBtn.classList.toggle('on', !!isFull()); fsBtn.title = isFull() ? '退出沉浸/全屏' : '沉浸/全屏'; };
+    fsBtn.addEventListener('click', async () => {
+      try {
+        if (isFull()) { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+        else {
+          const el = document.documentElement;
+          await (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+        }
+      } catch (_) {
+        const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        alert(standalone ? '当前已经是独立 App 模式；上滑页面可隐藏顶栏，得到沉浸阅读效果。' : '当前浏览器不支持全屏接口，请安装到桌面/主屏幕后使用独立 App 模式。');
+      }
+    });
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+    syncFs();
+  }
+})();
+
+/* ===== PWA：安装到桌面/主屏幕 + 离线缓存 ===== */
+const installBtn = $('#installBtn');
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+if (isStandalone()) document.documentElement.classList.add('standalone');
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; });
+if (installBtn) {
+  installBtn.addEventListener('click', async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      try { await deferredPrompt.userChoice; } catch (_) {}
+      deferredPrompt = null;
+      return;
+    }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    alert(ios ? 'iPhone/iPad：点击浏览器底部分享按钮 → “添加到主屏幕”' : '当前浏览器未弹出安装提示时，请在浏览器菜单选择“安装应用”或“添加到主屏幕”。');
+  });
+}
+window.addEventListener('appinstalled', () => { if (installBtn) installBtn.style.display = 'none'; });
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+}
+async function hardRefresh() {
+  const btn = $('#refreshBtn');
+  if (btn) btn.disabled = true;
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+  } catch (_) {}
+  try {
+    if (window.caches) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+  } catch (_) {}
+  const u = new URL(location.href);
+  u.searchParams.set('t', Date.now());
+  location.replace(u.toString());
+}
+// ===== 新页面：同源刷新 / 本地CSV导入 / 新旧比对 =====
+function latestInfo(rows) {
+  if (!rows || !rows.length) return { date: '', close: false };
+  const r = rows[rows.length - 1];
+  return { date: String(r['日期'] || ''), close: !isNil(r['收盘_总额']) || !isNil(r['收盘_全场涨跌比']) };
+}
+function isNewerRows(cand, base) {
+  const c = latestInfo(cand), b = latestInfo(base);
+  if (!c.date) return false;
+  if (!b.date) return true;
+  if (c.date !== b.date) return c.date > b.date;
+  if (c.close !== b.close) return c.close && !b.close;
+  return false;
+}
+function showDataMsg(msg, cls) {
+  const el = $('#dataMsg');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = cls || '';
+  el.style.display = 'block';
+  clearTimeout(showDataMsg._t);
+  showDataMsg._t = setTimeout(() => { el.style.display = 'none'; }, 6000);
+}
+function applyDataset(parsed, updated, source) {
+  if (!parsed || !parsed.rows || !parsed.rows.length) throw new Error('情绪总表无可用数据');
+  const curDate = ROWS[state.cur] ? ROWS[state.cur]['日期'] : null;
+  const wasLatest = !ROWS.length || state.cur >= ROWS.length - 1;
+  ROWS = parsed.rows;
+  ORIG_COLS = parsed.cols;
+  DATA = { updated: updated || ROWS[ROWS.length - 1]['日期'], source: source || 'same-origin' };
+  GROUPS = buildGroups();
+  const idx = curDate ? ROWS.findIndex(r => r['日期'] === curDate) : -1;
+  state.cur = wasLatest ? ROWS.length - 1 : (idx >= 0 ? idx : ROWS.length - 1);
+  syncDateOptions();
+  render();
+  renderNote();
+  $('#banUpd').textContent = (DATA.updated || '--').replace('T', ' ').replace('Z', ' UTC');
+  document.title = `A股情绪总表 · ${ROWS[state.cur]['日期']}`;
+}
+let refreshBusy = false;
+async function refreshData() {
+  if (refreshBusy) return;
+  refreshBusy = true;
+  const btn = $('#refreshBtn');
+  const oldInfo = latestInfo(ROWS);
+  if (btn) { btn.disabled = true; btn.textContent = '刷新中…'; }
+  try {
+    const r = await fetch('./daily_sentiment_trend.csv?ts=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const lm = r.headers.get('last-modified');
+    const parsed = parseSentimentCSV(await r.text());
+    if (!parsed.rows.length) throw new Error('源文件无可用数据');
+    if (isNewerRows(parsed.rows, ROWS)) {
+      const newInfo = latestInfo(parsed.rows);
+      applyDataset(parsed, lm ? new Date(lm).toISOString().replace('.000Z', 'Z') : newInfo.date, 'same-origin');
+      showDataMsg(`已刷新：${oldInfo.date} → ${newInfo.date}${newInfo.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+    } else {
+      const info = latestInfo(parsed.rows);
+      showDataMsg(`暂无更新：当前显示 ${oldInfo.date}${oldInfo.close ? '（含收盘）' : '（仅竞价）'}，源文件最新 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}；可能尚未更新，请稍等或点击“下载源文件”查看`, 'warn');
+    }
+  } catch (e) {
+    showDataMsg('数据刷新失败：' + e.message + '；请稍等或点击“下载源文件”查看', 'warn');
+  } finally {
+    refreshBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = '数据刷新'; }
+  }
+}
+async function importLocalFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = parseSentimentCSV(text);
+    if (!parsed.rows.length) throw new Error('文件无可用数据行');
+    const oldInfo = latestInfo(ROWS), info = latestInfo(parsed.rows);
+    if (!isNewerRows(parsed.rows, ROWS)) {
+      showDataMsg(`导入文件最新 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}，不新于当前显示 ${oldInfo.date}${oldInfo.close ? '（含收盘）' : '（仅竞价）'}，未替换；请确认下载的是最新文件，或稍等后重试`, 'warn');
+      return;
+    }
+    try { localStorage.setItem(LOCAL_KEY, text); } catch (_) {}
+    const upd = file.lastModified ? new Date(file.lastModified).toISOString().replace('.000Z', 'Z') : info.date;
+    applyDataset(parsed, upd, 'local');
+    showDataMsg(`已加载本地文件：${oldInfo.date} → ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+  } catch (e) {
+    showDataMsg('导入失败：' + e.message, 'warn');
+  }
+}
+if ($('#refreshBtn')) $('#refreshBtn').addEventListener('click', refreshData);
+if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const fi = $('#fileInput'); if (fi) { fi.value = ''; fi.click(); } });
+if ($('#fileInput')) $('#fileInput').addEventListener('change', e => { importLocalFile(e.target.files && e.target.files[0]); });
+// 自动刷新（2026-12-29 调整）：原来固定 09:28–09:30 / 15:43–15:45 盲目刷新一次，
+// 但收盘数据实际约 15:47 才部署完成，会刷到旧表。改为窗口内探测 CSV，确认当天对应阶段数据已上线后再清缓存强刷一次：
+//   竞价窗口 09:26–09:40：今日行 竞价_全场涨跌比 有值
+//   收盘窗口 15:45–16:15：今日行 收盘_全场涨跌比 有值
+let autoRefreshBusy = false;
+async function autoRefreshCheck() {
+  if (autoRefreshBusy || !navigator.onLine || !ROWS.length) return;
+  const d = new Date(Date.now() + 8 * 3600 * 1000);   // 北京时间（无夏令时）
+  const wd = d.getUTCDay();
+  if (wd === 0 || wd === 6) return;
+  const hm = d.getUTCHours() * 60 + d.getUTCMinutes();
+  const today = d.toISOString().slice(0, 10);
+  const slot = (hm >= 566 && hm < 580) ? 'auction' : ((hm >= 945 && hm < 975) ? 'close' : null);
+  if (!slot) return;
+  const key = 'auto_refresh_' + today + '_' + slot;
+  try { if (sessionStorage.getItem(key)) return; } catch (_) { return; }
+  const need = slot === 'auction' ? '竞价_全场涨跌比' : '收盘_全场涨跌比';
+  const cur = ROWS.find(r => r['日期'] === today);
+  if (cur && !isNil(cur[need])) { try { sessionStorage.setItem(key, '1'); } catch (_) {} return; }
+  autoRefreshBusy = true;
+  try {
+    const r = await fetch('./daily_sentiment_trend.csv?ts=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const parsed = parseSentimentCSV(await r.text());
+    const row = parsed.rows.find(x => x['日期'] === today);
+    if (row && !isNil(row[need])) {
+      try { sessionStorage.setItem(key, '1'); } catch (_) {}
+      await hardRefresh();
+    }
+  } catch (_) {
+  } finally { autoRefreshBusy = false; }
+}
+autoRefreshCheck();
+setInterval(autoRefreshCheck, 30000);
+
+function parseCSVText(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const rows = []; let row = [], field = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+      else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { row.push(field); field = ''; }
+    else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+    else if (ch !== '\r') field += ch;
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+function parseSentimentCSV(text) {
+  const table = parseCSVText(text);
+  if (!table.length) return { cols: [], rows: [] };
+  const header = table[0].map(x => x.trim());
+  const rows = [];
+  for (let r = 1; r < table.length; r++) {
+    const cells = table[r];
+    if (!cells.length || !String(cells[0] || '').trim()) continue;
+    const obj = {};
+    header.forEach((k, i) => {
+      const raw = String(cells[i] == null ? '' : cells[i]).trim();
+      if (k === '日期') { obj[k] = raw; return; }
+      if (raw === '') { obj[k] = null; return; }
+      if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
+        const n = Number(raw); obj[k] = Number.isFinite(n) ? n : raw;
+      } else obj[k] = raw;
+    });
+    rows.push(obj);
+  }
+  const filtered = rows.filter(r => !isNil(r['收盘_全场涨跌比']) || !isNil(r['竞价_全场涨跌比']));
+  return { cols: header, rows: filtered };
+}
+async function bootLocalPage() {
+  let remoteParsed = null, remoteLm = null, remoteErr = null;
+  try {
+    const r = await fetch('./daily_sentiment_trend.csv' + (location.protocol === 'file:' ? '' : ('?ts=' + Date.now())), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    remoteLm = r.headers.get('last-modified');
+    remoteParsed = parseSentimentCSV(await r.text());
+  } catch (e) { remoteErr = e; }
+  let localParsed = null;
+  try {
+    const localText = localStorage.getItem(LOCAL_KEY);
+    if (localText) localParsed = parseSentimentCSV(localText);
+  } catch (_) {}
+  let chosen = remoteParsed, lm = remoteLm, source = 'same-origin';
+  if (localParsed && localParsed.rows && localParsed.rows.length && (!chosen || !chosen.rows.length || isNewerRows(localParsed.rows, chosen.rows))) {
+    chosen = localParsed; lm = null; source = 'local';
+  }
+  if (!chosen || !chosen.rows.length) throw new Error(remoteErr ? remoteErr.message : '情绪总表无可用数据');
+  applyDataset(chosen, lm ? new Date(lm).toISOString().replace('.000Z', 'Z') : latestInfo(chosen.rows).date, source);
+  bind();
+  const tabParam = new URLSearchParams(location.search).get('tab');
+  if (tabParam && document.querySelector('#tabs .tab[data-page="' + tabParam + '"]')) showPage(tabParam);
+  const info = latestInfo(ROWS);
+  showDataMsg(source === 'local' ? `已加载本地缓存数据 ${info.date}${info.close ? '（含收盘）' : ''}` : `已加载同源数据 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+}
+bootLocalPage().catch(e => { document.body.insertAdjacentHTML('beforeend', '<div style="padding:20px;color:#b91c1c">数据加载失败：' + esc(e) + '</div>'); });
+})();
+</script>
+<div id="dataMsg" role="status" aria-live="polite"></div>
+</body>
+</html>
