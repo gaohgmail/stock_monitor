@@ -187,7 +187,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
 <body>
 <div class="topbar">
   <div class="topbar-in">
-    <div class="brand">A股情绪总表 · 收盘/竞价<small>本地数据版 · 固定页面 / 手动导入CSV · 69 列总表</small></div>
+    <div class="brand">A股情绪总表 · 收盘/竞价<small>本地数据版 · GitCode自动获取 / 手动导入CSV · 69 列总表</small></div>
     <div class="spacer"></div>
     <div class="moreWrap" id="moreWrap">
       <button id="moreBtn" type="button" title="更多操作" aria-haspopup="true" aria-expanded="false">更多 ▾</button>
@@ -202,7 +202,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <button id="prevBtn" title="前一交易日（←）" aria-label="前一交易日">◀</button>
       <button id="nextBtn" title="后一交易日（→）" aria-label="后一交易日">▶</button>
       <button id="latestBtn">当前日</button>
-      <button id="refreshBtn" type="button" title="检查本地导入数据" aria-label="数据刷新">数据刷新</button>
+      <button id="refreshBtn" type="button" title="从 GitCode 获取最新数据并与当前显示比对" aria-label="数据刷新">数据刷新</button>
       <input id="fileInput" type="file" accept=".csv,text/csv" style="display:none">
     </div>
   </div>
@@ -948,7 +948,7 @@ function renderNote() {
       <li>“明细”默认展示全部列，可按竞价 / 收盘 / 心法 / 跨日 / 说明分组，输入日期关键字筛选；手机上表头横向滑动，首列日期固定。</li>
       <li>总览页第一张“收盘 / 竞价情绪分趋势”与 Streamlit「情绪深度分析」同口径，直接由总表原始列实时计算（总表本身不存情绪分列）：收盘 6 项指标、竞价 5 项指标（总表无竞价_核心赚钱），各做近 10 日滚动百分位（极弱/跌停反向）后取均值，窗口可选 60 / 120 / 全部；卡片分位为本页实时按原始列算出的窗口分位。</li>
       <li><b>竞价 / 收盘显示与回退规则</b>：交易日 09:25 采集竞价、15:45 采集收盘；情绪总表同一日期先有竞价列，收盘采集后补齐收盘列。页面用当天行判断阶段：<code>收盘_总额</code> 或 <code>收盘_全场涨跌比</code> 有值 → 正常显示“收盘 + 竞价”；两者都为空且竞价有值 → 隐藏收盘区、标题提示“竞价（今日收盘尚未生成）”，情绪分位页自动切到竞价口径。历史日期同理（缺收盘的日子按竞价展示）。</li>
-      <li><b>数据更新</b>：本页不带任何数据，也不会自动联网拉取。请点“更多 ▾ → 下载源文件”从 GitCode 下载最新 CSV，再点“导入”；导入后数据保存在本机浏览器。</li>
+      <li><b>数据更新</b>：本页不带任何数据；打开页面会自动从 GitCode API 获取最新 CSV，也可点右上角“数据刷新”重新获取。获取失败时可点“更多 ▾ → 下载源文件”手动下载后再“导入”；数据保存在本机浏览器。</li>
     </ul>`;
 }
 
@@ -1221,30 +1221,45 @@ function applyDataset(parsed, updated, source) {
   document.title = `A股情绪总表 · ${ROWS[state.cur]['日期']}`;
   bindOnce();
 }
+const GITCODE_API = 'https://api.gitcode.com/api/v5/repos/gaoh17/sentiment/contents/daily_sentiment_trend.csv?ref=main';
+function b64ToUtf8(b64) {
+  const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+async function fetchGitCodeCsv() {
+  const r = await fetch(GITCODE_API + '&ts=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (!j || !j.content) throw new Error('GitCode 返回无内容');
+  const text = String(j.encoding || '').toLowerCase() === 'base64' ? b64ToUtf8(j.content) : j.content;
+  if (!text || text.length < 100) throw new Error('GitCode 文件内容为空');
+  return { text, sha: j.sha || '' };
+}
 let refreshBusy = false;
-async function refreshData() {
-  if (refreshBusy) return;
+async function refreshData(silent) {
+  if (refreshBusy) return false;
   refreshBusy = true;
   const btn = $('#refreshBtn');
-  if (btn) { btn.disabled = true; btn.textContent = '刷新中…'; }
+  if (btn) { btn.disabled = true; btn.textContent = '获取中…'; }
   try {
-    // 2026-12-30: 页面为固定空壳，不带任何同源数据；只读取浏览器本地导入/缓存数据。
-    const localText = (() => { try { return localStorage.getItem(LOCAL_KEY); } catch (_) { return null; } })();
-    if (!localText) {
-      showDataMsg('当前还没有本地数据：请点击“更多 ▾ → 下载源文件”，下载 CSV 后点击“导入”', 'warn');
-      return;
-    }
-    const parsed = parseSentimentCSV(localText);
-    if (!parsed.rows.length) throw new Error('本地数据无可用行');
+    // 2026-12-30: 自动从 GitCode API 获取最新 CSV（接口支持跨域）；Pages 本身仍不带任何数据。
+    const got = await fetchGitCodeCsv();
+    const parsed = parseSentimentCSV(got.text);
+    if (!parsed.rows.length) throw new Error('GitCode 文件无可用数据行');
     const oldInfo = latestInfo(ROWS), info = latestInfo(parsed.rows);
     if (!ROWS.length || isNewerRows(parsed.rows, ROWS)) {
-      applyDataset(parsed, info.date, 'local');
-      showDataMsg(`已载入本地数据：${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
-    } else {
-      showDataMsg(`当前已是本地最新 ${oldInfo.date}${oldInfo.close ? '（含收盘）' : '（仅竞价）'}；如需更新请“下载源文件”后“导入”`, 'ok');
+      try { localStorage.setItem(LOCAL_KEY, got.text); } catch (_) {}
+      applyDataset(parsed, info.date, 'gitcode');
+      if (!silent) showDataMsg(`已从 GitCode 更新：${oldInfo.date ? oldInfo.date + ' → ' : ''}${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+      return true;
     }
+    if (!silent) showDataMsg(`已是最新：GitCode ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}，与当前显示一致`, 'ok');
+    return false;
   } catch (e) {
-    showDataMsg('数据刷新失败：' + e.message, 'warn');
+    if (!silent) showDataMsg('从 GitCode 获取失败：' + e.message + '；可稍后重试，或“下载源文件”后手动导入', 'warn');
+    throw e;
   } finally {
     refreshBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = '数据刷新'; }
@@ -1269,7 +1284,7 @@ async function importLocalFile(file) {
     showDataMsg('导入失败：' + e.message, 'warn');
   }
 }
-if ($('#refreshBtn')) $('#refreshBtn').addEventListener('click', refreshData);
+if ($('#refreshBtn')) $('#refreshBtn').addEventListener('click', () => { refreshData(false).catch(() => {}); });
 if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const fi = $('#fileInput'); if (fi) { fi.value = ''; fi.click(); } });
 if ($('#fileInput')) $('#fileInput').addEventListener('change', e => { importLocalFile(e.target.files && e.target.files[0]); });
 // 2026-12-30: 页面不再读取同源 CSV，停用自动探测刷新；数据更新统一走“下载源文件 → 导入”。
@@ -1319,7 +1334,7 @@ function showEmptyState() {
   const div = document.createElement('div');
   div.id = 'emptyState';
   div.style.cssText = 'margin:12px 12px 0;padding:16px;border:1px solid #f59e0b;border-radius:12px;background:#fffbeb;color:#78350f;font-size:14px;line-height:1.8;';
-  div.innerHTML = '<b>还没有导入数据</b><br>本页只是固定空页面，不带任何数据。<br>请点击右上角 <b>更多 ▾ → 下载源文件</b>，保存 <code>daily_sentiment_trend.csv</code> 后再点击 <b>导入</b>。导入后数据会保存在本机浏览器，不用每天刷新页面。';
+  div.innerHTML = '<b>还没有取到数据</b><br>本页只是固定空页面，不带任何数据；打开页面会自动从 GitCode 获取最新 CSV。<br>如果自动获取失败，请点击右上角 <b>更多 ▾ → 下载源文件</b>，保存 <code>daily_sentiment_trend.csv</code> 后再点击 <b>导入</b>。';
   host.prepend(div);
 }
 async function bootLocalPage() {
@@ -1328,16 +1343,25 @@ async function bootLocalPage() {
     const localText = localStorage.getItem(LOCAL_KEY);
     if (localText) localParsed = parseSentimentCSV(localText);
   } catch (_) {}
-  if (!localParsed || !localParsed.rows || !localParsed.rows.length) {
-    showEmptyState();
-    showDataMsg('尚无本地数据：请“更多 ▾ → 下载源文件”下载 CSV 后点“导入”', 'warn');
-    return;
+  if (localParsed && localParsed.rows && localParsed.rows.length) {
+    applyDataset(localParsed, latestInfo(localParsed.rows).date, 'local');
   }
-  applyDataset(localParsed, latestInfo(localParsed.rows).date, 'local');
+  try {
+    const updated = await refreshData(true);
+    const info = latestInfo(ROWS);
+    if (updated) showDataMsg(`已从 GitCode 自动获取：${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+    else if (ROWS.length) showDataMsg(`GitCode 已检查：本地数据 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'} 已是最新`, 'ok');
+  } catch (e) {
+    if (ROWS.length) {
+      const info = latestInfo(ROWS);
+      showDataMsg(`GitCode 自动获取失败，已用本地缓存 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}：${e.message}`, 'warn');
+    } else {
+      showEmptyState();
+      showDataMsg('GitCode 自动获取失败：' + e.message + '；可手动“更多 ▾ → 下载源文件 → 导入”', 'warn');
+    }
+  }
   const tabParam = new URLSearchParams(location.search).get('tab');
   if (tabParam && document.querySelector('#tabs .tab[data-page="' + tabParam + '"]')) showPage(tabParam);
-  const info = latestInfo(ROWS);
-  showDataMsg(`已加载本地数据 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
 }
 bootLocalPage().catch(e => { document.body.insertAdjacentHTML('beforeend', '<div style="padding:20px;color:#b91c1c">数据加载失败：' + esc(e) + '</div>'); });
 (function(){
