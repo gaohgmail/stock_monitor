@@ -123,17 +123,17 @@ jobs:
             git pull --rebase --autostash || true
           done
 
-      - name: Trigger Pages deploy
-        if: success()
-        run: |
-          # GITHUB_TOKEN 的 push 不会触发其他 workflow，需显式 dispatch pages_deploy（2026-12-28）
-          # 2026-12-29: 稍等 2 秒让 main 分支引用稳定；pages_deploy 侧已显式 checkout ref: main 兜底
-          sleep 2
-          curl -sS --fail -X POST \
-            -H "Authorization: Bearer ${{ github.token }}" \
-            -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/gaohgmail/stock_monitor/actions/workflows/pages_deploy.yml/dispatches \
-            -d '{"ref":"main"}'
+      # 2026-12-30: 停用——情绪总表仍照常计算并提交到 GitHub，但不再触发 Pages 部署。
+      # 页面是固定静态页，不随每日数据更新；原步骤保留注释备查。
+      # - name: Trigger Pages deploy
+      #   if: success()
+      #   run: |
+      #     sleep 2
+      #     curl -sS --fail -X POST \
+      #       -H "Authorization: Bearer ${{ github.token }}" \
+      #       -H "Accept: application/vnd.github+json" \
+      #       https://api.github.com/repos/gaohgmail/stock_monitor/actions/workflows/pages_deploy.yml/dispatches \
+      #       -d '{"ref":"main"}'
 
       - name: DingTalk notify on failure
         if: failure()

@@ -5,11 +5,12 @@ name: Deploy GitHub Pages (artifact, 直接读取情绪总表 CSV)
 # - 部署时把情绪总表原样复制为 _site/daily_sentiment_trend.csv，随 artifact 上传，
 #   页面与数据同源（github.io），不转 JSON、不依赖国内直连 HuggingFace，也不增加 Git 数据量。
 on:
+  # 2026-12-30: 页面是固定静态页，不随情绪总表每日部署；只有 docs/ 页面文件改动才发布。
+  # 情绪总表仍照常计算并提交到 GitHub（数据归数据），数据源另行安排。
   push:
     branches: [main]
     paths:
       - 'docs/**'
-      - 'analysis_results/market_daily/daily_sentiment_trend.csv'
       - '.github/workflows/pages_deploy.yml'
   workflow_dispatch:
   repository_dispatch:
