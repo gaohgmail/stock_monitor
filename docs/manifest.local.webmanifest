@@ -1,0 +1,24 @@
+{
+  "name": "A股情绪总表 · 本地数据版",
+  "short_name": "情绪本地版",
+  "description": "A股收盘/竞价情绪总表本地数据版：GitCode 源文件手动下载导入，本地保存数据。",
+  "lang": "zh-CN",
+  "id": "./local.html",
+  "start_url": "./local.html?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#eef1f6",
+  "theme_color": "#1e3a8a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "收盘/竞价总览", "short_name": "总览", "url": "./local.html?tab=p1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "情绪分位", "short_name": "分位", "url": "./local.html?tab=p2", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "全字段明细", "short_name": "明细", "url": "./local.html?tab=p3", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}

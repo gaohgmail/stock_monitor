@@ -1,9 +1,11 @@
 /* A股情绪看板 PWA Service Worker：网络优先，断网回退最近一次缓存（同源，适配 /stock_monitor/ 子路径） */
-const CACHE = 'stock-monitor-pages-v2-20261229-v3';
+const CACHE = 'stock-monitor-pages-v2-20261230-v4';
 const CORE = [
   './',
   './index.html',
+  './local.html',
   './manifest.webmanifest',
+  './manifest.local.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -41,14 +43,15 @@ self.addEventListener('fetch', event => {
     const cache = await caches.open(CACHE);
     const isData = url.pathname.endsWith('/daily_sentiment_trend.csv');
     const isNav = req.mode === 'navigate';
+    const isLocalNav = url.pathname.endsWith('/local.html');
     try {
       const resp = await fetch((isData || isNav) ? new Request(req, { cache: 'no-store' }) : req);
       if (resp && resp.ok) {
         if (isData) {
           await cache.put('./daily_sentiment_trend.csv', resp.clone());
         } else if (isNav) {
-          await cache.put('./index.html', resp.clone());
-        } else if (url.pathname.endsWith('/index.html') || url.pathname.endsWith('/manifest.webmanifest') || url.pathname.includes('/icons/')) {
+          await cache.put(isLocalNav ? './local.html' : './index.html', resp.clone());
+        } else if (url.pathname.endsWith('/index.html') || url.pathname.endsWith('/local.html') || url.pathname.endsWith('/manifest.webmanifest') || url.pathname.endsWith('/manifest.local.webmanifest') || url.pathname.includes('/icons/')) {
           await cache.put(req, resp.clone());
         }
       }
@@ -59,7 +62,7 @@ self.addEventListener('fetch', event => {
         if (c) return c;
       }
       if (isNav) {
-        const c = (await cache.match('./index.html')) || (await cache.match('./'));
+        const c = (await cache.match(isLocalNav ? './local.html' : './index.html')) || (await cache.match('./'));
         if (c) return c;
       }
       const c = await cache.match(req, { ignoreSearch: true });
