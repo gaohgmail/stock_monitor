@@ -1,6 +1,6 @@
 # A股情绪看板（stock_monitor）软件操作说明
 
-> 适用版本：2026-12-29（GitHub 主分支 `bde4875` 及以后）
+> 适用版本：2026-12-30（双页面版：旧页面同源每日更新 + 新页面独立 GitCode 自动获取）
 > 维护仓库：GitHub `gaohgmail/stock_monitor`、CNB `gaohgmail/a-share-monitor`、GitCode `gaoh17/sentiment`
 
 ## 一、这套软件是什么
@@ -9,13 +9,16 @@ A股情绪看板由三部分组成：
 
 1. **数据采集与计算**：GitHub Actions / CNB 流水线采集竞价、收盘行情，计算情绪总表和情绪分；
 2. **数据存储**：HuggingFace 数据仓保存原始行情与派生的情绪总表；
-3. **网页看板**：GitHub Pages 静态页面直接读取同源情绪总表 CSV，在浏览器内实时计算情绪分、分位和图表。
+3. **网页看板**：GitHub Pages 上并存两个互相独立的页面：
+   - 旧页面 `index.html`：读取 Pages 同源 `daily_sentiment_trend.csv`，每天随情绪总表自动部署更新；
+   - 新页面 `local.html`：页面本身不带数据，打开时自动从 GitCode 公开 API 获取最新 CSV，并保存到浏览器本地。
 
 ### 访问地址
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| GitHub Pages 看板（主用） | https://gaohgmail.github.io/stock_monitor/ | 同源读取情绪总表 CSV，推荐手机/电脑使用 |
+| 旧页面（GitHub Pages） | https://gaohgmail.github.io/stock_monitor/ | 读取 Pages 同源情绪总表 CSV，每日随数据自动部署更新 |
+| 新页面（本地数据版） | https://gaohgmail.github.io/stock_monitor/local.html | 页面不带数据；自动从 GitCode 获取 CSV + 本地浏览器缓存，支持手动导入 |
 | Streamlit 应用 | https://stockmonitor-888.streamlit.app | 传统 Streamlit 页面 |
 | GitCode Pages 镜像 | https://gitcode.host/gaoh17/sentiment | 国内镜像看板 |
 | GitHub 源码仓库 | https://github.com/gaohgmail/stock_monitor | Pages 源码、工作流、说明文档 |
@@ -30,7 +33,32 @@ A股情绪看板由三部分组成：
 
 > 说明：本系统是客观数据看板，不构成投资建议。行情数据来自公开接口，非交易所授权行情，可能存在延迟、缺失或接口变动。
 
+### 双页面说明（2026-12-30）
+
+两个页面在同一个 GitHub Pages 站点下，但入口、manifest、数据来源彼此独立，可在同一台手机/电脑同时使用：
+
+| 项目 | 旧页面 `index.html` | 新页面 `local.html` |
+|---|---|---|
+| 访问地址 | `/stock_monitor/` | `/stock_monitor/local.html` |
+| 页面数据 | 读取 Pages 同源 `daily_sentiment_trend.csv` | 打开时自动请求 GitCode API；同时支持手动导入 CSV |
+| 数据更新 | GitHub 计算情绪表 → 提交 CSV → 自动触发 Pages 部署 | CNB 更新 GitCode 公开仓 → 新页面自动获取；也可“数据刷新”重新获取 |
+| 页面是否带数据 | Pages artifact 带同源 CSV | Pages artifact 不带数据，只是固定静态空壳 |
+| PWA 安装 | `manifest.webmanifest`，名称“A股情绪看板” | `manifest.local.webmanifest`，名称“A股情绪总表 · 本地数据版”/简称“情绪本地版” |
+| 本地缓存 | 无（浏览器/Service Worker 缓存页面和旧逻辑） | `localStorage` 键 `stock_monitor_local_csv_v1`，保存最近一次导入/获取的 CSV |
+| 离线 | 依赖浏览器缓存 | 有本地 CSV 时可离线查看；数据不会上传 |
+
+说明：
+
+- 两页共用同一个域名和同一个 `sw.js`，但 `sw.js` 分别缓存 `index.html` / `local.html`，不缓存任何 CSV；正常同时使用互不覆盖；
+- 清理浏览器站点数据会同时清掉两页的缓存；新页面的本地 CSV 也会被清掉，重新打开会自动从 GitCode 拉取；
+- 新页面获取 GitCode 数据使用的是公开只读 contents API：
+  `https://api.gitcode.com/api/v5/repos/gaoh17/sentiment/contents/daily_sentiment_trend.csv?ref=main`
+  不带 token，响应带 CORS 头，返回 JSON（内容 base64），不是私密接口；
+- GitCode 文件页/raw 地址直接请求会返回 HTML 且无 CORS，所以不能当前端直读 CSV 用；手动下载仍走“更多 → 下载源文件”。
+
 ## 二、GitHub Pages 看板使用说明
+
+> 以下 1~3 小节主要描述旧页面 `index.html`；新页面 `local.html` 的图表与旧页面一致，差异在顶部按钮（日期选择 / ◀ / ▶ / 当前日 / 数据刷新 / 更多 ▾）和数据获取方式：打开自动从 GitCode 获取，另有“下载源文件 / 导入 / 安装App”折叠菜单。
 
 ### 1. 顶部导航栏
 
@@ -106,8 +134,9 @@ A股情绪看板由三部分组成：
 
 - 69 列，包含竞价和收盘两套指标；
 - 页面只保留 `收盘_全场涨跌比` 或 `竞价_全场涨跌比` 有值的交易日；
-- Pages 部署时会把该文件原样复制为站点目录下的 `daily_sentiment_trend.csv`，页面直接 `fetch` 同源文件；
-- 为兼容旧缓存页面，部署时额外生成一份 60 日兼容 `data.json`，新版页面不读取它。
+- Pages 部署时会把该文件原样复制为站点目录下的 `daily_sentiment_trend.csv`，供**旧页面** `index.html` 直接 `fetch` 同源文件；
+- 新页面 `local.html` 不读取同源 CSV，也不依赖 Pages 携带数据；它打开时自动从 GitCode API 获取并写入浏览器本地缓存；
+- 2026-12-30 恢复旧页面每日数据部署后，Pages artifact 重新包含同源 CSV；新页面行为不变。
 
 ### 2. 情绪分公式
 
@@ -200,21 +229,21 @@ A股情绪看板由三部分组成：
 
 构建内容：
 
-- 复制 `docs/` 全部静态资源到 `_site`；
-- 复制情绪总表为 `_site/daily_sentiment_trend.csv`；
-- 生成 60 日兼容 `_site/data.json`；
+- 复制 `docs/` 全部静态资源到 `_site`（含旧页面 `index.html`、新页面 `local.html`、两个独立 manifest、`sw.js`）；
+- 复制情绪总表为 `_site/daily_sentiment_trend.csv`（供旧页面读取）；
+- 不生成 `data.json`；
 - 上传 Pages artifact 并部署。
 
 **实测 Pages 部署耗时**：全流程约 **48–56 秒**，其中 build 约15秒、deploy 步骤约6–23秒，另有队列等待约8–10秒。
 
 ### 5. Pages 是否需要每日推送？
 
-需要“每日自动部署一次”，但不需要人工推送：
+2026-12-30 已恢复：**旧页面需要每日自动部署一次，新页面不需要**。
 
-- 当前模式是 Pages 直接读取构建产物中的同源 CSV；
-- `Compute Sentiment` 每天更新 `analysis_results/market_daily/daily_sentiment_trend.csv` 后自动提交，触发 `pages_deploy`；
-- 也可以理解为：**页面读取的就是计算输出的那份情绪总表**，部署时原样复制，不在页面端重新汇总原始行情；
-- 如果不想每日部署，可以让页面直接请求 GitHub Raw / HF 地址，但国内访问和 CORS 稳定性较差，不推荐；当前同源 + 自动部署 ~50 秒，更稳。
+- 旧页面 `index.html` 读取 Pages 构建产物里的同源 CSV；
+- `Compute Sentiment` 每天更新 `analysis_results/market_daily/daily_sentiment_trend.csv` 后自动提交，并显式触发 `pages_deploy`；Pages 构建时复制 CSV，旧页面随之更新；
+- 新页面 `local.html` 不读同源 CSV，走 GitCode API + 本地缓存；即使 Pages 重新带 CSV、每天部署，对新页面也没有影响；
+- 两页同时存在时：旧页面看 GitHub 每日数据，新页面看 GitCode 最新数据，互不覆盖。
 
 ## 五、手动操作
 
@@ -224,7 +253,7 @@ GitHub 仓库 → **Actions** → 选择对应工作流 → **Run workflow**：
 
 - `Stock Monitor Task`：重新采集竞价/收盘；
 - `Compute Sentiment (existing code)`：只重算情绪总表和 Pages 数据；
-- `Deploy GitHub Pages (artifact, 直接读取情绪总表 CSV)`：只重新部署页面；
+- `Deploy GitHub Pages (旧页面同源数据 + 新页面静态壳)`：重新部署页面并携带旧页面同源 CSV；
 - `Intraday Collect (1-min)`：盘中采集。
 
 ### 2. 本地查看页面
@@ -234,7 +263,7 @@ python3 -m http.server 8000
 # 浏览器打开 http://localhost:8000/
 ```
 
-本地预览时需确保 `daily_sentiment_trend.csv` 与 `index.html` 同目录；仓库中直接打开 `docs/index.html` 时页面会尝试请求同目录 CSV。
+本地预览旧页面时需确保 `daily_sentiment_trend.csv` 与 `index.html` 同目录；新页面 `local.html` 不依赖同目录 CSV，直接打开即可自动请求 GitCode API（本地 `file://` 可能受 CORS 限制，建议用 `python3 -m http.server`）。
 
 ### 3. 页面数据不更新怎么办
 
@@ -302,9 +331,11 @@ auction_virtual/README.md                    # 数据说明副本
 
 | 文件 | 作用 |
 |---|---|
-| `docs/index.html` | GitHub Pages 看板主页面（含内联 CSS/JS） |
-| `docs/sw.js` | Service Worker，网络优先，缓存 CSV 作为离线回退 |
-| `docs/manifest.webmanifest` | PWA 配置 |
+| `docs/index.html` | 旧页面（每日同源 CSV 版，内联 CSS/JS） |
+| `docs/local.html` | 新页面（本地数据版：自动 GitCode API 获取 + 手动导入 + 本地缓存） |
+| `docs/sw.js` | Service Worker，只缓存静态页面壳；分别处理 index/local 导航，不缓存 CSV |
+| `docs/manifest.webmanifest` | 旧页面 PWA 配置（名称“A股情绪看板”，start_url `./`） |
+| `docs/manifest.local.webmanifest` | 新页面独立 PWA 配置（名称“A股情绪总表 · 本地数据版”，start_url `./local.html?source=pwa`） |
 | `docs/icons/` | PWA 图标 |
 | `.github/workflows/run_script.yml` | 竞价/收盘主采集流程 |
 | `.github/workflows/compute_sentiment.yml` | 情绪总表计算 |
@@ -320,7 +351,7 @@ auction_virtual/README.md                    # 数据说明副本
 ## 八、更新与发布注意事项
 
 1. 修改 `docs/index.html` 或 `docs/sw.js` 后，要同步提升 `sw.js` 里的 `CACHE` 版本号，避免旧 Service Worker/缓存残留；
-2. 不要往 GitHub 仓库提交 HF 数据文件或行情原始 CSV（GitHub 仓库只保留代码和 Pages 静态资源）；
+2. 不要往 GitHub 仓库提交 HF 数据文件或行情原始 CSV（GitHub 仓库只保留代码和 `analysis_results/market_daily/daily_sentiment_trend.csv` 这一份情绪总表；Pages 构建产物仅为旧页面携带同源 CSV）；
 3. 不要把任何 Token / Secret 写进代码、文档或 workflow 文件，全部放 GitHub Secrets / CNB secrets；
 4. 修改策略口径、阈值、评分规则前先确认，再提交；
 5. 发布后查看 Actions 的 `pages_deploy.yml` 是否成功，并用带时间戳的地址验证线上数据；
@@ -335,9 +366,12 @@ auction_virtual/README.md                    # 数据说明副本
 
 - Pages 页面是浏览器里的纯静态前端，**只能 `fetch` 公开且响应头允许跨域（CORS）的 URL**；
 - 私有云效仓库 / 私有 GitCode 仓库需要令牌，但**令牌不能放在前端页面**（会被任何人看到），所以 Pages 不能直接读私有仓库；
-- 公开 GitCode 仓库的 raw 地址是否可被 Pages 直接读取，取决于对方域名是否返回 `Access-Control-Allow-Origin`，需要实际用 `curl -I -H 'Origin: https://gaohgmail.github.io'` 验证；不能默认认为可用；
-- 云效仓库的公开 raw 地址与 CORS 同样需要具体验证；
-- **推荐方案**：需要读国内仓库/私有数据时，在 GitHub Actions 构建阶段用 Secrets 拉取并写入 Pages artifact（或在 Actions 里生成静态 JSON/CSV 一起发布），浏览器只读同源 `https://gaohgmail.github.io/stock_monitor/...`，既安全又不受 CORS 影响。
+- 公开 GitCode 仓库的 raw 地址实测返回 HTML 且不带 CORS，不能直接当前端 CSV 地址用；
+- 公开 GitCode 仓库可用 **contents API**：
+  `https://api.gitcode.com/api/v5/repos/gaoh17/sentiment/contents/daily_sentiment_trend.csv?ref=main`
+  实测返回 JSON（base64 内容），并带 `Access-Control-Allow-Origin`（会回显请求 Origin），不需要 token；新页面 `local.html` 就是走这个公开 API 自动获取 CSV；
+- 云效仓库的公开 raw 地址与 CORS 需要具体验证；
+- 私有仓库仍需令牌，令牌不能放前端；私有数据应走 GitHub Actions/CNB 构建阶段用 Secrets 拉取，不放在浏览器。
 
 ### 2. 为什么 GitHub 推送情绪总表感觉那么慢？
 
@@ -356,7 +390,11 @@ auction_virtual/README.md                    # 数据说明副本
 
 ## 十、快速检查清单
 
-- [ ] 页面能打开，日期下拉/◀▶可用
+- [ ] 旧页面 `index.html` 能打开，09:27 / 15:47 左右能看到当日新数据
+- [ ] 新页面 `local.html` 打开后自动从 GitCode 获取最新 CSV（无本地缓存时也能加载）
+- [ ] 新页面 `更多 ▾ → 下载源文件 / 导入 / 安装App` 正常，可安装为“情绪本地版”
+- [ ] 旧页面“A股情绪”和新页面“情绪本地版”可同时安装、互不覆盖
+- [ ] 日期下拉/◀▶可用
 - [ ] 顶部 ⟳ 能强制刷新
 - [ ] 总览收盘/竞价卡片数据正确
 - [ ] 情绪分图在趋势区第一张，与下方图表共用窗口
