@@ -386,6 +386,32 @@ const LOCAL_KEY = 'stock_monitor_local_csv_v1';   // win: 趋势图窗口（30/6
 
 function fmtNum(v, d = 2) { return isNil(v) ? '--' : Number(v).toFixed(d); }
 function fmtInt(v) { return isNil(v) ? '--' : String(Math.round(Number(v))); }
+
+function windowStats(values) {
+  const vals = [];
+  for (const raw of values) {
+    if (isNil(raw)) continue;
+    const n = Number(raw);
+    if (Number.isFinite(n)) vals.push(n);
+  }
+  if (!vals.length) return null;
+  vals.sort((a, b) => a - b);
+  const n = vals.length;
+  const median = n % 2 ? vals[(n - 1) / 2] : (vals[n / 2 - 1] + vals[n / 2]) / 2;
+  const rawLast = values[values.length - 1];
+  const latest = isNil(rawLast) ? null : Number(rawLast);
+  const pct = latest == null || !Number.isFinite(latest)
+    ? null
+    : vals.filter(x => x <= latest).length / n * 100;
+  return { latest, min: vals[0], max: vals[n - 1], median, pct, n };
+}
+function statSuffix(values, fmt, unit) {
+  const s = windowStats(values);
+  if (!s) return '';
+  const pct = s.pct == null ? '--' : Math.round(s.pct) + '%';
+  return ` · 中位 ${fmt(s.median)}${unit} · 窗口分位 ${pct} · 区间 ${fmt(s.min)}–${fmt(s.max)}${unit}`;
+}
+
 function signedNum(v, d = 2, unit = '') { if (isNil(v)) return '--'; const n = Number(v); return (n > 0 ? '+' : '') + n.toFixed(d) + unit; }
 function signedPct(v, d = 2) { return signedNum(v, d, '%'); }
 function signedRatioPct(v, d = 2) { return isNil(v) ? '--' : signedNum(Number(v) * 100, d, '%'); }
@@ -789,12 +815,12 @@ function renderCharts(mode, sfx) {
   const last = seg[seg.length - 1];
   const amt = seg.map(r => r[p + '总额']);
   const amtFull = ROWS.map(r => r[p + '总额']);
-  $('#h_amt' + sfx).textContent = `近${seg.length}日 · 最新 ${isNil(last[p + '总额']) ? '--' : Number(last[p + '总额']).toFixed(2) + '亿'}`;
+  $('#h_amt' + sfx).textContent = `近${seg.length}日 · 最新 ${isNil(last[p + '总额']) ? '--' : Number(last[p + '总额']).toFixed(2) + '亿'}` + statSuffix(amt, v => Number(v).toFixed(2), '亿');
   drawChart($('#ch_amt' + sfx), { dates, zero: true, aria: '成交总额趋势', series: [{ name: '总额(亿)', type: 'bar', color: '#2563eb', values: amt, fullValues: amtFull }] });
 
   const ratio = seg.map(r => r[p + '全场涨跌比']);
   const ratioFull = ROWS.map(r => r[p + '全场涨跌比']);
-  $('#h_ratio' + sfx).textContent = `近${seg.length}日 · 最新 ${fmtNum(last[p + '全场涨跌比'])}（红≥1 · 绿<1）`;
+  $('#h_ratio' + sfx).textContent = `近${seg.length}日 · 最新 ${fmtNum(last[p + '全场涨跌比'])}（红≥1 · 绿<1）` + statSuffix(ratio, v => Number(v).toFixed(2), '');
   drawChart($('#ch_ratio' + sfx), { dates, zero: true, aria: '涨跌比趋势', guides: [{ v: 1, c: '#9ca3af', t: '1' }],
     series: [{ name: '涨跌比', type: 'bar', color: '#12924a', colorFn: v => v >= 1 ? '#d92020' : '#12924a', values: ratio, fullValues: ratioFull }] });
 
@@ -804,7 +830,7 @@ function renderCharts(mode, sfx) {
     { name: '跌停', type: 'line', color: '#12924a', values: seg.map(r => r[p + '跌停']), fullValues: ROWS.map(r => r[p + '跌停']) }
   ] });
 
-  $('#h_top' + sfx).textContent = `最新 ${fmtNum(last[p + '前15占比'])}% · 成交额 ${isNil(last[p + '总额']) ? '--' : Number(last[p + '总额']).toFixed(2) + '亿'}`;
+  $('#h_top' + sfx).textContent = `最新 ${fmtNum(last[p + '前15占比'])}% · 成交额 ${isNil(last[p + '总额']) ? '--' : Number(last[p + '总额']).toFixed(2) + '亿'}` + statSuffix(seg.map(r => r[p + '前15占比']), v => Number(v).toFixed(2), '%');
   drawChart($('#ch_top' + sfx), { dates, zero: false, aria: '前15占比与成交额趋势', series: [
     { name: '前15占比 %', type: 'line', color: '#7c3aed', values: seg.map(r => r[p + '前15占比']), fullValues: ROWS.map(r => r[p + '前15占比']) },
     { name: '成交额(亿·右轴)', type: 'bar', axis: 'right', color: '#60a5fa', opacity: 0.28, values: amt, fullValues: amtFull }
@@ -817,15 +843,9 @@ function renderCombinedRatio() {
   const seg = ROWS.slice(start, i + 1), dates = seg.map(r => r['日期']);
   const last = seg[seg.length - 1];
   const cap = state.ratioCap === 'auto' ? null : Number(state.ratioCap);
-  let maxA = null, maxC = null;
-  seg.forEach(r => {
-    const a = r['竞价_全场涨跌比'], c = r['收盘_全场涨跌比'];
-    if (!isNil(a) && (maxA == null || Number(a) > maxA)) maxA = Number(a);
-    if (!isNil(c) && (maxC == null || Number(c) > maxC)) maxC = Number(c);
-  });
   const clipped = cap != null && seg.some(r => (!isNil(r['竞价_全场涨跌比']) && Number(r['竞价_全场涨跌比']) > cap) || (!isNil(r['收盘_全场涨跌比']) && Number(r['收盘_全场涨跌比']) > cap));
   $$('#ratioCapSeg button').forEach(b => b.classList.toggle('on', String(state.ratioCap) === b.dataset.cap));
-  $('#h_ratio12').textContent = `近${seg.length}日 · 竞价 ${fmtNum(last['竞价_全场涨跌比'])} / 收盘 ${fmtNum(last['收盘_全场涨跌比'])} · 区间最高 竞价 ${fmtNum(maxA, 1)} / 收盘 ${fmtNum(maxC, 1)}${clipped ? ' · 超' + cap + '截顶▲' : ''}`;
+  $('#h_ratio12').textContent = `近${seg.length}日 · 竞价 ${fmtNum(last['竞价_全场涨跌比'])} / 收盘 ${fmtNum(last['收盘_全场涨跌比'])}${clipped ? ' · 超' + cap + '截顶▲' : ''}`;
   const opts = {
     dates, zero: true, aria: '竞价与收盘涨跌比折线趋势',
     guides: [{ v: 1, c: '#9ca3af', t: '1' }],
