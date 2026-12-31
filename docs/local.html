@@ -370,7 +370,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   </span>
   <button class="fbtn" id="fPrevBtn" type="button" title="前一交易日" aria-label="前一交易日"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
   <button class="fbtn" id="fNextBtn" type="button" title="后一交易日" aria-label="后一交易日"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
-  <button class="fbtn fswitch" id="fSwitchBtn" type="button" title="总览/明细切换" aria-label="总览/明细双向切换">总⇄明</button>
+  <button class="fbtn fswitch" id="fSwitchBtn" type="button" title="总览/竞价明细切换" aria-label="总览/竞价明细双向切换">总⇄竞</button>
   <button class="fbtn fs" id="fsBtn" type="button" title="沉浸/全屏" aria-label="沉浸或全屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
 
@@ -1400,11 +1400,26 @@ function renderAuctionDetail() {
   const el = $('#adDate'); if (el) el.textContent = dt || '--';
   if (state.page !== 'p5' || !dt) return;
   ensureAdSummary();
-  if (AD_STATE.date !== dt) {
-    loadAdRows(dt);
-  } else {
-    renderAdSummary(); renderAdChips(); renderAdTable();
-  }
+  // 同一交易日直接复用已渲染的 DOM，避免来回切换时重复构建卡片/表格
+  if (AD_STATE.date !== dt) loadAdRows(dt);
+}
+const AD_PREFETCHED = {};
+function prefetchAdDetail(dt) {
+  if (!dt || AD_CACHE[dt] || AD_PREFETCHED[dt]) return;
+  AD_PREFETCHED[dt] = true;
+  ensureAdSummary();
+  fetch('./auction_detail/' + encodeURIComponent(dt) + '.csv')
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+    .then(t => { AD_CACHE[dt] = parseADCSV(t); })
+    .catch(() => { AD_PREFETCHED[dt] = false; });
+}
+let _adPrefetchTimer = null;
+function scheduleAdPrefetch() {
+  clearTimeout(_adPrefetchTimer);
+  _adPrefetchTimer = setTimeout(() => {
+    if (!ROWS.length || state.page === 'p5') return;
+    prefetchAdDetail(ROWS[state.cur]['日期']);
+  }, 350);
 }
 
 /* ===== 口径说明 ===== */
@@ -1488,6 +1503,7 @@ function render() {
   if (fprev) fprev.disabled = state.cur <= 0;
   if (fnext) fnext.disabled = state.cur >= ROWS.length - 1;
   $('#foot').innerHTML = `A股情绪总表 · 本地数据版（固定空壳 / 手动导入本地CSV）· 可安装到桌面/主屏幕 · 数据源 daily_sentiment_trend.csv（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 源文件更新 ${esc(DATA.updated || '--')}`;
+  if (state.page !== 'p5') scheduleAdPrefetch();
 }
 function syncDateOptions() {
   const sel = $('#dateSel'), groups = [], map = {};
@@ -1514,11 +1530,11 @@ function setDate(dt) {
 function updateFloatSwitch() {
   const b = document.getElementById('fSwitchBtn');
   if (!b) return;
-  const onDetail = state.page === 'p3';
+  const onAuctionDetail = state.page === 'p5';
   const onOverview = state.page === 'p1';
-  b.title = onDetail ? '切换到总览' : (onOverview ? '切换到明细' : '总览/明细切换');
+  b.title = onAuctionDetail ? '切换到总览' : (onOverview ? '切换到竞价明细' : '总览/竞价明细切换');
   b.setAttribute('aria-label', b.title);
-  b.classList.toggle('on', onDetail);
+  b.classList.toggle('on', onAuctionDetail);
 }
 function showPage(page) {
   state.page = page;
@@ -1639,7 +1655,7 @@ function bind() {
   }
   if (fprev) fprev.addEventListener('click', () => stepDate(-1));
   if (fnext) fnext.addEventListener('click', () => stepDate(1));
-  if (fSwitchBtn) fSwitchBtn.addEventListener('click', () => showPage(state.page === 'p3' ? 'p1' : 'p3'));
+  if (fSwitchBtn) fSwitchBtn.addEventListener('click', () => showPage(state.page === 'p5' ? 'p1' : 'p5'));
   if (fsBtn) {
     const isFull = () => document.fullscreenElement || document.webkitFullscreenElement;
     const syncFs = () => { fsBtn.classList.toggle('on', !!isFull()); fsBtn.title = isFull() ? '退出沉浸/全屏' : '沉浸/全屏'; };
