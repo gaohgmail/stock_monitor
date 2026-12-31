@@ -655,7 +655,7 @@ function drawChart(el, opts) {
   const n = dates.length;
   const calcRange = (list, zero) => {
     let lo = Infinity, hi = -Infinity;
-    list.forEach(s => (s.fullValues || s.values).forEach(v => { if (!isNil(v)) { const x = Number(v); if (x < lo) lo = x; if (x > hi) hi = x; } }));
+    list.forEach(s => (s.values || []).forEach(v => { if (!isNil(v)) { const x = Number(v); if (x < lo) lo = x; if (x > hi) hi = x; } }));
     if (!isFinite(lo)) return { lo: 0, hi: 1 };
     if (zero) lo = Math.min(0, lo);
     if (hi === lo) hi = lo + 1;
