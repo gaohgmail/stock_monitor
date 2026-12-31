@@ -310,19 +310,22 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
 
 
 /* ===== 悬浮可拖动日期切换 ===== */
-#floatNav{position:fixed;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:130;display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:999px;background:rgba(255,255,255,.74);backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4);border:1px solid rgba(255,255,255,.85);box-shadow:0 8px 24px rgba(15,23,42,.22);user-select:none;-webkit-user-select:none}
-#floatNav.dragging{opacity:.92;box-shadow:0 12px 30px rgba(15,23,42,.30)}
-.fgrip{width:16px;height:38px;display:flex;align-items:center;justify-content:center;color:#64748b;cursor:grab;touch-action:none;flex:0 0 auto}
+#floatNav{position:fixed;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:130;display:flex;align-items:center;gap:3px;padding:2px 4px;border-radius:999px;background:rgba(255,255,255,.76);backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4);border:1px solid rgba(255,255,255,.85);box-shadow:0 5px 16px rgba(15,23,42,.2);user-select:none;-webkit-user-select:none}
+#floatNav.dragging{opacity:.92;box-shadow:0 8px 20px rgba(15,23,42,.28)}
+.fgrip{width:10px;height:24px;display:flex;align-items:center;justify-content:center;color:#64748b;cursor:grab;touch-action:none;flex:0 0 auto}
 .fgrip:active{cursor:grabbing}
-.fgrip svg{width:10px;height:26px;display:block;pointer-events:none}
-.fbtn{width:46px;height:46px;border-radius:50%;border:0;padding:0;background:#1e40af;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 10px rgba(30,64,175,.35);flex:0 0 auto;transition:transform .12s,opacity .15s,background .15s}
+.fgrip svg{width:7px;height:18px;display:block;pointer-events:none}
+.fbtn{width:30px;height:30px;border-radius:50%;border:0;padding:0;background:#1e40af;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(30,64,175,.32);flex:0 0 auto;transition:transform .12s,opacity .15s,background .15s}
 .fbtn:hover{background:#2563eb}
 .fbtn:active{transform:scale(.94)}
 .fbtn:disabled{opacity:.32;cursor:default;box-shadow:none}
-.fbtn svg{width:22px;height:22px;display:block;pointer-events:none}
-.fbtn.fs{width:38px;height:38px;background:rgba(30,64,175,.88)}
-.fbtn.fs svg{width:18px;height:18px}
-@media(max-width:380px){#floatNav{right:10px;bottom:calc(14px + env(safe-area-inset-bottom));gap:4px;padding:3px 5px}.fbtn{width:44px;height:44px}.fbtn.fs{width:36px;height:36px}}
+.fbtn svg{width:15px;height:15px;display:block;pointer-events:none}
+.fbtn.fs{width:25px;height:25px;background:rgba(30,64,175,.88)}
+.fbtn.fs svg{width:12px;height:12px}
+.fbtn.fswitch{width:auto;min-width:40px;height:30px;padding:0 6px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:-.2px;white-space:nowrap;background:#0f766e;box-shadow:0 2px 6px rgba(15,118,110,.3)}
+.fbtn.fswitch:hover{background:#0d9488}
+.fbtn.fswitch.on{background:#b45309;box-shadow:0 2px 6px rgba(180,83,9,.28)}
+@media(max-width:380px){#floatNav{right:8px;bottom:calc(12px + env(safe-area-inset-bottom));gap:2px;padding:2px 3px}.fgrip{width:9px;height:22px}.fgrip svg{width:6px;height:16px}.fbtn{width:28px;height:28px}.fbtn svg{width:14px;height:14px}.fbtn.fs{width:23px;height:23px}.fbtn.fs svg{width:11px;height:11px}.fbtn.fswitch{min-width:38px;height:28px;font-size:10px;padding:0 5px}}
 </style>
 </head>
 <body>
@@ -367,6 +370,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   </span>
   <button class="fbtn" id="fPrevBtn" type="button" title="前一交易日" aria-label="前一交易日"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
   <button class="fbtn" id="fNextBtn" type="button" title="后一交易日" aria-label="后一交易日"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="fbtn fswitch" id="fSwitchBtn" type="button" title="总览/明细切换" aria-label="总览/明细双向切换">总⇄明</button>
   <button class="fbtn fs" id="fsBtn" type="button" title="沉浸/全屏" aria-label="沉浸或全屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
 
@@ -1507,11 +1511,21 @@ function setDate(dt) {
   state.cur = i; render();
   if (state.page === 'p3') requestAnimationFrame(scrollDetailToSelected);
 }
+function updateFloatSwitch() {
+  const b = document.getElementById('fSwitchBtn');
+  if (!b) return;
+  const onDetail = state.page === 'p3';
+  const onOverview = state.page === 'p1';
+  b.title = onDetail ? '切换到总览' : (onOverview ? '切换到明细' : '总览/明细切换');
+  b.setAttribute('aria-label', b.title);
+  b.classList.toggle('on', onDetail);
+}
 function showPage(page) {
   state.page = page;
   $$('#tabs .tab').forEach(x => x.classList.toggle('on', x.dataset.page === page));
   $$('.page').forEach(p => p.classList.toggle('on', p.id === page));
   updateBanner();
+  updateFloatSwitch();
   if (page === 'p5') renderAuctionDetail();
 }
 
@@ -1577,6 +1591,7 @@ function bind() {
   const grip = document.getElementById('floatGrip');
   const fprev = document.getElementById('fPrevBtn');
   const fnext = document.getElementById('fNextBtn');
+  const fSwitchBtn = document.getElementById('fSwitchBtn');
   const fsBtn = document.getElementById('fsBtn');
   if (!nav) return;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -1624,6 +1639,7 @@ function bind() {
   }
   if (fprev) fprev.addEventListener('click', () => stepDate(-1));
   if (fnext) fnext.addEventListener('click', () => stepDate(1));
+  if (fSwitchBtn) fSwitchBtn.addEventListener('click', () => showPage(state.page === 'p3' ? 'p1' : 'p3'));
   if (fsBtn) {
     const isFull = () => document.fullscreenElement || document.webkitFullscreenElement;
     const syncFs = () => { fsBtn.classList.toggle('on', !!isFull()); fsBtn.title = isFull() ? '退出沉浸/全屏' : '沉浸/全屏'; };
