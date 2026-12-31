@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-竞价个股明细（首版，CSV 分日文件）。
+竞价个股明细（首版 v1.0，2026-12-31 首轮调整后，CSV 分日文件）。
 
 只使用 09:25 竞价快照 + 前一交易日收盘/涨跌停 + 前一交易日所属概念：
-  - 竞价额Top15：当日竞价成交额前 15
-  - 大市值异动：总市值 >= 300 亿且 |竞价涨跌幅| >= 2%
-  - 竞价涨停 / 竞价跌停：09:25 价格 == 涨停价 / 跌停价（含 ST，页面另给剔ST家数）
-  - 竞价强势 / 极弱：竞价涨跌幅 >= 7% / <= -7%
+  - 竞价涨停：放最前面，按封单额降序；09:25 价格 == 涨停价（含 ST）
+  - 竞价额 Top15：当日竞价成交额前 15
+  - 大市值异动：总市值 >= 300 亿且 |竞价涨跌幅| >= 2%，按总市值降序
   - 昨日连板梯队：前一交易日涨停且连板数 >= 2；若昨日连板总数 > 10，仅保留 >= 3 板
-  - 突发放量：沿用 analyzer_tags 竞价标签，剔 ST、剔竞价涨幅 <= -3%
-  - 昨日核心池：前一交易日收盘成交额 Top15
-  - 昨日妖股池：前一交易日收盘涨幅 Top20
-不做：昨日涨停今日竞价名单、竞价大幅高低开、一字涨停独立分组。
+  - 昨日核心池：前一交易日收盘成交额 Top15（拼接昨日收盘/涨幅/成交额/换手率列）
+  - 昨日妖股池：前一交易日收盘涨幅 Top20（拼接昨日收盘/涨幅/成交额/换手率列）
+已移除：竞价跌停、竞价强势、竞价极弱、突发放量分组；不做昨日涨停今日竞价名单、竞价大幅高低开、一字涨停独立分组。
 仅额外输出汇总表：昨日涨停今日竞价均值 vs 竞价妖股溢价。
 
 输入兼容：
@@ -37,14 +35,10 @@ from collections import OrderedDict
 EPS = 1e-6
 
 GROUP_ORDER = [
+    "竞价涨停",
     "竞价额Top15",
     "大市值异动",
-    "竞价涨停",
-    "竞价跌停",
-    "竞价强势",
-    "竞价极弱",
     "昨日连板梯队",
-    "突发放量",
     "昨日核心池",
     "昨日妖股池",
 ]
@@ -52,7 +46,8 @@ GROUP_ORDER = [
 DETAIL_COLUMNS = [
     "日期", "分组", "分组排名", "代码", "名称", "竞价涨幅%", "竞价额亿",
     "竞价额环比%", "放量倍数", "总市值亿", "流通市值亿", "换手率%",
-    "昨日连板数", "昨日涨停原因", "历史涨停原因", "所属概念", "所属行业",
+    "昨日连板数", "昨日收盘价", "昨日涨跌幅%", "昨日成交额亿", "昨日换手率%",
+    "昨日涨停原因", "历史涨停原因", "所属概念", "所属行业",
     "是否ST", "竞价涨停", "竞价跌停", "封单额亿",
 ]
 
@@ -290,6 +285,7 @@ def load_close_map(layout, date):
             "low": to_float(r.get("low")),
             "chg": to_float(r.get("涨跌(%)")),
             "amount": to_float(r.get("成交额(万)")),
+            "turnover": to_float(r.get("turnover")),
             "limit_up": to_float(r.get("涨停价")),
             "limit_down": to_float(r.get("跌停价")),
             "name": str(r.get("name") or "").strip(),
@@ -387,6 +383,7 @@ def build_rows_for_date(layout, date, prev_date, metadata, sentiment_map, concep
         amt_chg_pct = None
         if prev_amt is not None and prev_amt > 0:
             amt_chg_pct = (amt_yuan / prev_amt - 1.0) * 100.0
+        pcr = prev_close.get(c) or {}
         pzt = prev_limit.get(c)
         days = pzt["board"] if pzt and pzt.get("kind") == "涨停" else 0
         tag = auction_structure_tag(chg, days, pzt, prev_close.get(c), ratio, amt_yuan)
@@ -403,6 +400,10 @@ def build_rows_for_date(layout, date, prev_date, metadata, sentiment_map, concep
             "name": name,
             "price": price,
             "prev_close": prev_close_raw,
+            "prev_price": pcr.get("price") if pcr.get("price") is not None else prev_close_raw,
+            "prev_chg": pcr.get("chg"),
+            "prev_amount_yi": (pcr.get("amount") / 1e8) if pcr.get("amount") is not None else None,
+            "prev_turnover": pcr.get("turnover"),
             "open": open_p,
             "chg": chg if chg is not None else 0.0,
             "amt_yuan": amt_yuan,
@@ -439,22 +440,18 @@ def build_rows_for_date(layout, date, prev_date, metadata, sentiment_map, concep
             arr = arr[:limit]
         groups[name] = arr
 
-    # 1. 竞价额 Top15（与总表前15占比同口径：全市场按竞价额排序）
+    # 1. 竞价涨停：放最前面，按封单额降序（无封单的排最后）
+    add_group("竞价涨停", [x for x in today if x["is_lu"]],
+              sort_key=lambda x: (x["seal_yi"] if x["seal_yi"] is not None else -1, x["amt_yuan"]), reverse=True)
+
+    # 2. 竞价额 Top15（与总表前15占比同口径：全市场按竞价额排序）
     add_group("竞价额Top15", today, sort_key=lambda x: x["amt_yuan"], reverse=True, limit=15)
 
-    # 2. 大市值异动：300亿以上，|竞价涨跌幅|>=2%
+    # 3. 大市值异动：300亿以上，|竞价涨跌幅|>=2%，按总市值降序
     bigcap = [x for x in today if (x["total_mv"] is not None and x["total_mv"] >= 300) and abs(x["chg"]) >= 2.0]
-    add_group("大市值异动", bigcap, sort_key=lambda x: (abs(x["chg"]), x["amt_yuan"]), reverse=True)
+    add_group("大市值异动", bigcap, sort_key=lambda x: (x["total_mv"] or 0, x["amt_yuan"]), reverse=True)
 
-    # 3/4. 竞价涨停 / 跌停（价格等于涨跌停价；含 ST，页面另给剔 ST 家数）
-    add_group("竞价涨停", [x for x in today if x["is_lu"]], sort_key=lambda x: x["amt_yuan"], reverse=True)
-    add_group("竞价跌停", [x for x in today if x["is_ld"]], sort_key=lambda x: x["amt_yuan"], reverse=True)
-
-    # 5/6. 强势/极弱
-    add_group("竞价强势", [x for x in today if x["chg"] >= 7.0], sort_key=lambda x: (x["chg"], x["amt_yuan"]), reverse=True)
-    add_group("竞价极弱", [x for x in today if x["chg"] <= -7.0], sort_key=lambda x: (x["chg"], -x["amt_yuan"]), reverse=False)
-
-    # 7. 昨日连板梯队：昨日连板 >10 只则只显示 3 板及以上；否则 2 板及以上
+    # 4. 昨日连板梯队：昨日连板 >10 只则只显示 3 板及以上；否则 2 板及以上
     base_ladder = [x for x in today if x["days"] >= 2]
     ladder_rule = "2板及以上"
     if len(base_ladder) > 10:
@@ -464,11 +461,7 @@ def build_rows_for_date(layout, date, prev_date, metadata, sentiment_map, concep
         ladder = base_ladder
     add_group("昨日连板梯队", ladder, sort_key=lambda x: (x["days"], x["chg"], x["amt_yuan"]), reverse=True)
 
-    # 8. 突发放量：沿用题材页口径（标签=突发放量，剔ST，剔竞价涨幅<=-3%）
-    surge = [x for x in today if x["tag"] == "突发放量" and not x["is_st"] and x["chg"] > -3.0]
-    add_group("突发放量", surge, sort_key=lambda x: ((x["ratio"] or 0), x["amt_yuan"]), reverse=True)
-
-    # 9/10. 昨日核心池 / 妖股池（从前一交易日收盘行情取）
+    # 5/6. 昨日核心池 / 昨日妖股池（从前一交易日收盘行情取，页面拼接昨日列）
     prev_close_rows = []
     for c, cr in prev_close.items():
         if cr.get("price") is None:
@@ -484,7 +477,6 @@ def build_rows_for_date(layout, date, prev_date, metadata, sentiment_map, concep
         if x:
             core_rows.append(x)
     add_group("昨日核心池", core_rows)
-
     yaogu_rows = []
     for pr in sorted(prev_close_rows, key=lambda x: x["chg"], reverse=True)[:20]:
         x = by_code.get(pr["code"])
@@ -511,6 +503,10 @@ def build_rows_for_date(layout, date, prev_date, metadata, sentiment_map, concep
                 "流通市值亿": r2(x["float_mv"]),
                 "换手率%": r2(x["turnover"]),
                 "昨日连板数": x["days"] if x["days"] > 0 else "",
+                "昨日收盘价": r2(x["prev_price"]),
+                "昨日涨跌幅%": r2(x["prev_chg"]),
+                "昨日成交额亿": r2(x["prev_amount_yi"]),
+                "昨日换手率%": r2(x["prev_turnover"]),
                 "昨日涨停原因": x["prev_zt_reason"],
                 "历史涨停原因": x["history_reason"],
                 "所属概念": x["concepts"],
