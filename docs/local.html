@@ -147,6 +147,23 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .detail-table tbody tr:hover td{background:#f8fbff}
 .detail-table tbody tr.sel td{background:#eef6ff !important}
 .detail-table tbody tr.sel td.date-cell{color:#1e40af}
+.detail-table td.ad-long{white-space:normal;min-width:170px;max-width:300px;line-height:1.5;word-break:break-word}
+/* ===== 竞价个股明细 ===== */
+.ad-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ad-stat{border:1px solid var(--line);background:#f8fafc;border-radius:8px;padding:8px 10px;min-width:0}
+.ad-stat .k{font-size:10px;color:var(--sub);line-height:1.35}
+.ad-stat .v{font-size:19px;font-weight:700;margin:2px 0 1px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ad-stat .s{font-size:10px;color:var(--sub);line-height:1.45;font-variant-numeric:tabular-nums}
+.ad-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.ad-chip{border:1px solid #dbe2ea;background:#fff;color:#475569;border-radius:999px;padding:4px 9px;font-size:11px;line-height:1.25;cursor:pointer;white-space:nowrap}
+.ad-chip.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.ad-rule{font-size:11px;color:var(--sub);line-height:1.65;margin:0 0 8px}
+.ad-tag{display:inline-block;margin-left:3px;padding:0 4px;border-radius:3px;font-size:9.5px;font-weight:600;line-height:1.55;vertical-align:1px}
+.ad-tag.st{background:#fef3c7;color:#92400e}
+.ad-tag.lu{background:#fee2e2;color:#b91c1c}
+.ad-tag.ld{background:#dcfce7;color:#166534}
+.ad-tag.board{background:#e0e7ff;color:#3730a3}
+@media(max-width:640px){.ad-summary{grid-template-columns:1fr 1fr}.ad-stat .v{font-size:17px}.ad-chip{font-size:10.5px;padding:4px 8px}}
 .note{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13px;line-height:1.8}
 .note h4{margin:14px 0 4px;font-size:13px;color:var(--blue)}
 .note h4:first-child{margin-top:0}
@@ -263,6 +280,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     <div class="tab on" data-page="p1">总览</div>
     <div class="tab" data-page="p2">情绪分位</div>
     <div class="tab" data-page="p3">明细</div>
+    <div class="tab" data-page="p5">竞价明细</div>
     <div class="tab" data-page="p4">口径说明</div>
   </div>
 </div>
@@ -358,6 +376,20 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <div class="tblwrap full" id="detailWrap">
         <table id="detailTbl" class="detail-table"></table>
       </div>
+    </div>
+  </div>
+
+  <!-- ===== 竞价明细 ===== -->
+  <div class="page" id="p5">
+    <div class="sec">竞价个股明细 <span class="tag hot" id="adDate"></span><span class="tag">仅竞价 · 09:25</span></div>
+    <div class="panel">
+      <div class="ad-summary" id="adSummary"></div>
+      <div class="ad-rule" id="adCompareNote" style="margin:8px 0 0"></div>
+    </div>
+    <div class="panel">
+      <div class="ad-chips" id="adChips"></div>
+      <div class="ad-rule" id="adRule"></div>
+      <div class="tblwrap full" id="adTableWrap"><table id="adTable" class="detail-table"></table></div>
     </div>
   </div>
 
@@ -1025,6 +1057,242 @@ function scrollDetailToSelected() {
   wrap.scrollTop = Math.max(0, top - 80);
 }
 
+/* ===== 竞价个股明细 ===== */
+const AD_GROUPS = [
+  {
+    key: '竞价额Top15', label: 'Top15',
+    rule: '当日竞价成交额前 15（与总表 竞价_前15占比 同口径）',
+    cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '竞价额环比%', '总市值亿', '流通市值亿', '所属行业', '历史涨停原因']
+  },
+  {
+    key: '大市值异动', label: '大市值',
+    rule: '总市值 ≥ 300 亿 且 |竞价涨跌幅| ≥ 2%',
+    cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '总市值亿', '所属行业', '历史涨停原因', '所属概念']
+  },
+  {
+    key: '竞价涨停', label: '涨停', totalKey: '竞价_涨停',
+    rule: '09:25 竞价撮合价 = 涨停价（一字涨停也归在这里，不单独分组）',
+    cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '封单额亿', '竞价额环比%', '昨日连板数', '昨日涨停原因', '历史涨停原因', '所属概念']
+  },
+  {
+    key: '竞价跌停', label: '跌停', totalKey: '竞价_跌停',
+    rule: '09:25 竞价撮合价 = 跌停价',
+    cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '竞价额环比%', '总市值亿', '历史涨停原因', '所属概念']
+  },
+  {
+    key: '竞价强势', label: '强势≥7%', totalKey: '竞价_强力',
+    rule: '竞价涨跌幅 ≥ 7%（与总表 竞价_强力 同口径）',
+    cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '竞价额环比%', '总市值亿', '所属行业', '历史涨停原因', '所属概念']
+  },
+  {
+    key: '竞价极弱', label: '极弱≤-7%', totalKey: '竞价_极弱',
+    rule: '竞价涨跌幅 ≤ -7%（与总表 竞价_极弱 同口径）',
+    cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '竞价额环比%', '总市值亿', '所属行业', '历史涨停原因', '所属概念']
+  },
+  {
+    key: '昨日连板梯队', label: '连板梯队',
+    rule: '前一交易日涨停且连续涨停 ≥ 2 板；若昨日连板 > 10 只，只显示 3 板及以上（即使仍 > 10 只也不再提高门槛）',
+    cols: ['分组排名', '代码', '名称', '昨日连板数', '竞价涨幅%', '竞价额亿', '竞价额环比%', '总市值亿', '昨日涨停原因', '历史涨停原因', '所属概念']
+  },
+  {
+    key: '突发放量', label: '突发放量',
+    rule: '竞价标签「突发放量」（放量倍数 ≥ 3 且竞价额 ≥ 100 万，按优先级剔除连板 / 首板 / 昨日大涨大跌等）；已剔 ST、剔竞价涨幅 ≤ -3%',
+    cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '放量倍数', '竞价额环比%', '总市值亿', '历史涨停原因', '所属概念']
+  },
+  {
+    key: '昨日核心池', label: '核心池',
+    rule: '前一交易日收盘成交额 Top15（养家心法 核心溢价 的股票池）',
+    cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '总市值亿', '昨日连板数', '历史涨停原因', '所属概念']
+  },
+  {
+    key: '昨日妖股池', label: '妖股池',
+    rule: '前一交易日收盘涨幅 Top20（养家心法 妖股溢价 的股票池）',
+    cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '总市值亿', '昨日连板数', '历史涨停原因', '所属概念']
+  }
+];
+const AD_COL_LABEL = {
+  '分组排名': '#', '代码': '代码', '名称': '名称', '竞价涨幅%': '竞价涨幅',
+  '竞价额亿': '竞价额(亿)', '竞价额环比%': '额环比', '放量倍数': '放量倍数',
+  '总市值亿': '总市值(亿)', '流通市值亿': '流通市值(亿)', '换手率%': '换手率',
+  '昨日连板数': '昨日连板', '昨日涨停原因': '昨日涨停原因', '历史涨停原因': '历史涨停原因',
+  '所属概念': '所属概念', '所属行业': '所属行业', '封单额亿': '封单(亿)'
+};
+const AD_CACHE = {};
+const AD_STATE = { date: '', rows: null, group: '竞价额Top15', loading: false, error: '', summary: null, summaryLoading: false, summaryError: '', seq: 0 };
+function parseADCSV(text) {
+  const table = parseCSVText(text);
+  if (!table.length) return [];
+  const header = table[0].map(x => x.trim());
+  const rows = [];
+  for (let i = 1; i < table.length; i++) {
+    const cells = table[i];
+    if (!cells.length || !String(cells[0] || '').trim()) continue;
+    const obj = {};
+    header.forEach((k, j) => { obj[k] = String(cells[j] == null ? '' : cells[j]).trim(); });
+    if (obj['代码']) rows.push(obj);
+  }
+  return rows;
+}
+function adSummaryFor(dt) { return AD_STATE.summary ? AD_STATE.summary[dt] : null; }
+async function ensureAdSummary() {
+  if (AD_STATE.summary || AD_STATE.summaryLoading) return;
+  AD_STATE.summaryLoading = true;
+  try {
+    const r = await fetch('./auction_detail_summary.csv?ts=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const table = parseCSVText(await r.text());
+    if (!table.length) throw new Error('汇总为空');
+    const header = table[0].map(x => x.trim());
+    const mp = {};
+    for (let i = 1; i < table.length; i++) {
+      const obj = {};
+      header.forEach((k, j) => { obj[k] = String(table[i][j] == null ? '' : table[i][j]).trim(); });
+      if (obj['日期']) mp[obj['日期']] = obj;
+    }
+    AD_STATE.summary = mp;
+    AD_STATE.summaryError = '';
+  } catch (e) {
+    AD_STATE.summaryError = e.message || '汇总获取失败';
+  } finally {
+    AD_STATE.summaryLoading = false;
+    if (state.page === 'p5') { renderAdSummary(); renderAdTable(); }
+  }
+}
+async function loadAdRows(dt) {
+  const seq = ++AD_STATE.seq;
+  AD_STATE.date = dt;
+  AD_STATE.loading = true;
+  AD_STATE.error = '';
+  AD_STATE.rows = null;
+  if (AD_CACHE[dt]) {
+    AD_STATE.rows = AD_CACHE[dt];
+    AD_STATE.loading = false;
+    renderAdChips(); renderAdTable();
+    return;
+  }
+  renderAdSummary(); renderAdChips(); renderAdTable();
+  try {
+    const r = await fetch('./auction_detail/' + encodeURIComponent(dt) + '.csv?ts=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status === 404 ? '该日暂无竞价明细' : 'HTTP ' + r.status);
+    const rows = parseADCSV(await r.text());
+    AD_CACHE[dt] = rows;
+    if (seq !== AD_STATE.seq || AD_STATE.date !== dt) return;
+    AD_STATE.rows = rows;
+    AD_STATE.loading = false;
+    AD_STATE.error = '';
+    renderAdChips(); renderAdTable();
+  } catch (e) {
+    if (seq !== AD_STATE.seq || AD_STATE.date !== dt) return;
+    AD_STATE.loading = false;
+    AD_STATE.rows = null;
+    AD_STATE.error = e.message || '获取失败';
+    renderAdChips(); renderAdTable();
+  }
+}
+function renderAdSummary() {
+  const host = $('#adSummary'), note = $('#adCompareNote');
+  if (!host) return;
+  const dt = ROWS[state.cur] ? ROWS[state.cur]['日期'] : '';
+  const sm = adSummaryFor(dt);
+  const val = k => sm && sm[k] != null && sm[k] !== '' ? sm[k] : null;
+  const zt = val('昨日涨停今日竞价均值%'), med = val('昨日涨停今日竞价中位数%'), yg = val('竞价妖股溢价%'), df = val('差值pct');
+  const cnt = val('昨日涨停数'), mt = val('昨日涨停匹配数');
+  const card = (k, v, cls, s) => `<div class="ad-stat"><div class="k">${k}</div><div class="v ${cls || ''}">${v}</div><div class="s">${s || ''}</div></div>`;
+  host.innerHTML =
+    card('昨日涨停今日竞价均值', zt == null ? '--' : signedPct(zt, 2), signCls(zt),
+      zt == null ? (AD_STATE.summaryLoading ? '汇总加载中…' : '暂无汇总') :
+      `中位 ${med == null ? '--' : signedPct(med, 2)} · 匹配 ${mt || '--'}/${cnt || '--'} 只`) +
+    card('竞价妖股溢价', yg == null ? '--' : signedPct(yg, 2), signCls(yg), '情绪总表 竞价_妖股溢价') +
+    card('差值（涨停均值 − 妖股溢价）', df == null ? '--' : signedNum(df, 2, 'pct'), signCls(df), '正值=昨日涨停股竞价整体强于妖股池');
+  if (note) {
+    const err = AD_STATE.summaryError ? ` · 汇总读取失败：${esc(AD_STATE.summaryError)}` : '';
+    note.innerHTML = `<b>对比口径</b>：昨日涨停股今日竞价均值 = 昨日涨停股今日 09:25 开盘 / 昨收 − 1 的平均（仅取今日有竞价成交的昨日涨停股）；妖股溢价 = 情绪总表 <code>竞价_妖股溢价</code>（昨日涨幅 Top20 今日竞价开盘溢价）。按讨论不再展示“昨日涨停今日竞价”名单，只保留这组对比值。${err}`;
+  }
+}
+function renderAdChips() {
+  const host = $('#adChips');
+  if (!host) return;
+  const dt = ROWS[state.cur] ? ROWS[state.cur]['日期'] : '';
+  const rows = AD_STATE.date === dt ? AD_STATE.rows : null;
+  host.innerHTML = AD_GROUPS.map(g => {
+    const n = rows ? rows.filter(r => r['分组'] === g.key).length : null;
+    return `<button type="button" class="ad-chip${AD_STATE.group === g.key ? ' on' : ''}" data-adgroup="${esc(g.key)}">${esc(g.label)}${n == null ? '' : ' ' + n}</button>`;
+  }).join('');
+}
+function adCell(col, r) {
+  const v = r[col] == null ? '' : String(r[col]).trim();
+  if (col === '分组排名') return `<td class="n">${esc(v || '--')}</td>`;
+  if (col === '代码') return `<td>${esc(v || '--')}</td>`;
+  if (col === '名称') {
+    let tags = '';
+    if (r['是否ST'] === '是') tags += '<span class="ad-tag st">ST</span>';
+    if (r['竞价涨停'] === '是') tags += '<span class="ad-tag lu">涨停</span>';
+    if (r['竞价跌停'] === '是') tags += '<span class="ad-tag ld">跌停</span>';
+    return `<td>${esc(v || '--')}${tags}</td>`;
+  }
+  if (col === '竞价涨幅%') {
+    if (v === '') return '<td class="n">--</td>';
+    const n = Number(v);
+    return `<td class="n ${signCls(n)}">${signedPct(n, 2)}</td>`;
+  }
+  if (col === '竞价额亿' || col === '总市值亿' || col === '流通市值亿' || col === '封单额亿') {
+    if (v === '') return '<td class="n">--</td>';
+    return `<td class="n">${Number(v).toFixed(2)}</td>`;
+  }
+  if (col === '竞价额环比%') {
+    if (v === '') return '<td class="n">--</td>';
+    const n = Number(v);
+    return `<td class="n ${signCls(n)}">${signedPct(n, 1)}</td>`;
+  }
+  if (col === '放量倍数') return `<td class="n">${v === '' ? '--' : Number(v).toFixed(2) + 'x'}</td>`;
+  if (col === '换手率%') return `<td class="n">${v === '' ? '--' : Number(v).toFixed(2) + '%'}</td>`;
+  if (col === '昨日连板数') return `<td>${v === '' ? '--' : `<span class="ad-tag board">${esc(v)}板</span>`}</td>`;
+  if (col === '昨日涨停原因' || col === '历史涨停原因' || col === '所属概念') return `<td class="ad-long">${esc(v || '--')}</td>`;
+  return `<td>${esc(v || '--')}</td>`;
+}
+function renderAdTable() {
+  const tbl = $('#adTable'), ruleEl = $('#adRule');
+  if (!tbl) return;
+  const dt = ROWS[state.cur] ? ROWS[state.cur]['日期'] : '';
+  const g = AD_GROUPS.find(x => x.key === AD_STATE.group) || AD_GROUPS[0];
+  let rule = g.rule;
+  if (g.totalKey) {
+    const rows = AD_STATE.rows || [];
+    const arr = rows.filter(r => r['分组'] === g.key);
+    const ex = arr.filter(r => r['是否ST'] !== '是').length;
+    rule = `含ST ${arr.length} 只；剔ST ${ex} 只 = 总表 ${g.totalKey}（总表该指标剔ST口径）`;
+  } else if (g.key === '昨日连板梯队') {
+    const sm = adSummaryFor(dt);
+    if (sm && sm['备注']) rule = sm['备注'];
+  }
+  if (ruleEl) ruleEl.textContent = rule;
+  if (AD_STATE.date !== dt) { tbl.innerHTML = '<tbody><tr><td style="text-align:center;color:var(--sub);padding:18px">切换日期中…</td></tr></tbody>'; return; }
+  if (AD_STATE.loading) { tbl.innerHTML = `<tbody><tr><td style="text-align:center;color:var(--sub);padding:18px">正在读取 ${esc(dt)} 竞价明细…</td></tr></tbody>`; return; }
+  if (AD_STATE.error) {
+    tbl.innerHTML = `<tbody><tr><td style="text-align:center;color:var(--sub);padding:18px">${esc(AD_STATE.error)}<br><span style="font-size:10px">首版内置交易日 2026-11-17 起；其他日期待数据流水线补齐</span></td></tr></tbody>`;
+    return;
+  }
+  const all = AD_STATE.rows || [];
+  const rows = all.filter(r => r['分组'] === g.key);
+  const cols = g.cols;
+  let h = '<thead><tr>' + cols.map(c => `<th>${esc(AD_COL_LABEL[c] || c)}</th>`).join('') + '</tr></thead><tbody>';
+  if (!rows.length) h += `<tr><td colspan="${cols.length}" style="text-align:center;color:var(--sub);padding:18px">该分组当日没有记录</td></tr>`;
+  else rows.forEach(r => { h += '<tr>' + cols.map(c => adCell(c, r)).join('') + '</tr>'; });
+  h += '</tbody>';
+  tbl.innerHTML = h;
+}
+function renderAuctionDetail() {
+  const dt = ROWS[state.cur] ? ROWS[state.cur]['日期'] : '';
+  const el = $('#adDate'); if (el) el.textContent = dt || '--';
+  if (state.page !== 'p5' || !dt) return;
+  ensureAdSummary();
+  if (AD_STATE.date !== dt) {
+    loadAdRows(dt);
+  } else {
+    renderAdSummary(); renderAdChips(); renderAdTable();
+  }
+}
+
 /* ===== 口径说明 ===== */
 function renderNote() {
   $('#noteBox').innerHTML = `
@@ -1064,7 +1332,8 @@ function renderNote() {
       <li>“明细”默认展示全部列，可按竞价 / 收盘 / 心法 / 跨日 / 说明分组，输入日期关键字筛选；手机上表头横向滑动，首列日期固定。</li>
       <li>总览页第一张“收盘 / 竞价情绪分趋势”与 Streamlit「情绪深度分析」同口径，直接由总表原始列实时计算（总表本身不存情绪分列）：收盘 6 项指标、竞价 5 项指标（总表无竞价_核心赚钱），各做近 10 日滚动百分位（极弱/跌停反向）后取均值，窗口可选 60 / 120 / 全部；卡片分位为本页实时按原始列算出的窗口分位。</li>
       <li><b>竞价 / 收盘显示与回退规则</b>：交易日 09:25 采集竞价、15:45 采集收盘；情绪总表同一日期先有竞价列，收盘采集后补齐收盘列。页面用当天行判断阶段：<code>收盘_总额</code> 或 <code>收盘_全场涨跌比</code> 有值 → 正常显示“收盘 + 竞价”；两者都为空且竞价有值 → 隐藏收盘区、标题提示“竞价（今日收盘尚未生成）”，情绪分位页自动切到竞价口径。历史日期同理（缺收盘的日子按竞价展示）。</li>
-      <li><b>数据更新</b>：本页不带任何数据；打开页面会自动从 GitCode API 获取最新 CSV，也可点右上角“数据刷新”重新获取。获取失败时可点“更多 ▾ → 下载源文件”手动下载后再“导入”；数据保存在本机浏览器。</li>
+      <li><b>数据更新</b>：本页不带任何数据；打开页面会自动从源码仓/CNB 镜像获取最新 CSV，也可点右上角“数据刷新”重新获取。获取失败时可点“更多 ▾ → 下载源文件”手动下载后再“导入”；数据保存在本机浏览器。</li>
+      <li><b>竞价明细页（首版）</b>：读取同源 <code>auction_detail/YYYY-MM-DD.csv</code> 与 <code>auction_detail_summary.csv</code>；默认显示 10 个分组（Top15、大市值异动、竞价涨停、竞价跌停、强势、极弱、昨日连板梯队、突发放量、昨日核心池、昨日妖股池）。竞价涨停含 ST，标题注明剔ST家数并对齐总表 <code>竞价_涨停</code>（跌停/强势/极弱同理）；竞价一字已并入竞价涨停，不再单独分组；不做“昨日涨停今日竞价”名单，只显示昨日涨停股今日竞价均值、妖股溢价与差值；不做竞价大幅高低开。连板梯队：昨日连板 >10 只只显示 3 板及以上，≤10 只显示 2 板及以上。历史涨停原因已精简（最多 6 个词），所属概念最多 8 个；首版内置 2026-11-17 起交易日，缺失日期页内会提示。</li>
     </ul>`;
 }
 
@@ -1076,6 +1345,7 @@ function updateBanner() {
   let t = !hasClose && hasAuction ? '总览 · 竞价（今日收盘尚未生成）' : '总览 · 收盘 + 竞价';
   if (state.page === 'p2') t = '情绪分位 · ' + (state.pctMode === 'auction' ? '竞价' : '收盘');
   else if (state.page === 'p3') t = '全字段明细 · 69 列总表';
+  else if (state.page === 'p5') t = '竞价明细 · 09:25 个股截面';
   else if (state.page === 'p4') t = '口径说明';
   $('#banTitle').textContent = t;
 }
@@ -1097,6 +1367,7 @@ function render() {
   renderCards('close', '1'); renderCharts('close', '1');
   renderCards('auction', '2'); renderCharts('auction', '2');
   renderCombinedRatio(); renderSentiment(); renderPct(); renderDetail();
+  renderAuctionDetail();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
   const fprev = $('#fPrevBtn'), fnext = $('#fNextBtn');
@@ -1131,6 +1402,7 @@ function showPage(page) {
   $$('#tabs .tab').forEach(x => x.classList.toggle('on', x.dataset.page === page));
   $$('.page').forEach(p => p.classList.toggle('on', p.id === page));
   updateBanner();
+  if (page === 'p5') renderAuctionDetail();
 }
 
 function syncWinSeg() {
@@ -1154,6 +1426,14 @@ function bind() {
   $('#detailGroups').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.group = b.dataset.group; renderDetail(); });
   $('#detailSearch').addEventListener('input', e => { state.q = e.target.value; renderDetail(); });
   $('#detailTbl').addEventListener('click', e => { const tr = e.target.closest('tr[data-date]'); if (tr) setDate(tr.dataset.date); });
+  const adChips = $('#adChips');
+  if (adChips) adChips.addEventListener('click', e => {
+    const b = e.target.closest('button[data-adgroup]');
+    if (!b) return;
+    AD_STATE.group = b.dataset.adgroup;
+    renderAdChips();
+    renderAdTable();
+  });
   document.addEventListener('keydown', e => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     if (e.key === 'ArrowLeft') { stepDate(-1); e.preventDefault(); }
