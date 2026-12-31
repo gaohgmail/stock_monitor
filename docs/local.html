@@ -162,14 +162,20 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .ad-tag.st{background:#fef3c7;color:#92400e}
 .ad-tag.lu{background:#fee2e2;color:#b91c1c}
 .ad-tag.ld{background:#dcfce7;color:#166534}
-.ad-tag.board{background:#e0e7ff;color:#3730a3}
+.ad-tag.board{background:#fef3c7;color:#6d28d9}
 .ad-cards{display:none}
 .ad-card{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 10px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
-.ad-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px}
-.ad-card-title{min-width:0;line-height:1.55;font-size:13px;color:var(--ink);word-break:break-word}
+.ad-card-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:8px;margin-bottom:6px}
+.ad-card-main{min-width:0}
+.ad-card-title{min-width:0;line-height:1.45;font-size:13.5px;color:var(--ink);word-break:break-word}
 .ad-card-title b{font-weight:700}
+.ad-card-tags{display:flex;flex-wrap:wrap;gap:4px 3px;margin-top:3px;line-height:1}
+.ad-card-tags .ad-tag{margin-left:0}
 .ad-rank{color:var(--sub);font-size:11px;margin-right:4px;font-variant-numeric:tabular-nums}
 .ad-code{color:var(--sub);font-size:11px;margin-left:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ad-card-km{flex:0 0 auto;text-align:right;line-height:1.2}
+.ad-card-km b{display:block;font-size:15px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.ad-card-km small{font-size:9.5px;color:var(--sub);font-weight:400}
 .ad-card-chg{flex:0 0 auto;text-align:right;line-height:1.2}
 .ad-card-chg b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
 .ad-card-chg small{font-size:9.5px;color:var(--sub);font-weight:400}
@@ -1128,37 +1134,37 @@ function scrollDetailToSelected() {
 /* ===== 竞价个股明细 ===== */
 const AD_GROUPS = [
   {
-    key: '竞价涨停', label: '涨停', totalKey: '竞价_涨停',
+    key: '竞价涨停', label: '涨停', totalKey: '竞价_涨停', top: ['封单额亿', '封单(亿)'],
     rule: '09:25 竞价撮合价 = 涨停价（一字涨停并入）；按封单额降序；原因列：昨日涨停用昨日涨停原因，未涨停用历史涨停原因',
     cols: ['分组排名', '代码', '名称', '封单额亿', '竞价涨幅%', '昨日连板数', '涨停原因']
   },
   {
-    key: '竞价额Top15', label: 'Top15',
+    key: '竞价额Top15', label: 'Top15', top: ['竞价额亿', '成交额(亿)'],
     rule: '当日竞价成交额前 15（与总表 竞价_前15占比 同口径）',
     cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '竞价额环比%', '总市值亿', '流通市值亿', '所属行业', '涨停原因']
   },
   {
-    key: '大市值异动', label: '大市值',
+    key: '大市值异动', label: '大市值', top: ['总市值亿', '总市值(亿)'],
     rule: '总市值 ≥ 300 亿 且 |竞价涨跌幅| ≥ 2%；按总市值降序',
     cols: ['分组排名', '代码', '名称', '总市值亿', '竞价涨幅%', '竞价额亿', '所属行业', '涨停原因']
   },
   {
-    key: '昨日三连板及以上', label: '三连板及以上',
+    key: '昨日三连板及以上', label: '三连板及以上', top: ['竞价额亿', '成交额(亿)'],
     rule: '前一交易日涨停且连续涨停 ≥ 3 板；与二连板分开展示，不再按昨日连板家数压缩门槛',
     cols: ['分组排名', '代码', '名称', '昨日连板数', '竞价涨幅%', '竞价额亿', '竞价额环比%', '总市值亿', '涨停原因']
   },
   {
-    key: '昨日二连板', label: '二连板',
+    key: '昨日二连板', label: '二连板', top: ['竞价额亿', '成交额(亿)'],
     rule: '前一交易日涨停且连续涨停 = 2 板；与三连板及以上分开展示',
     cols: ['分组排名', '代码', '名称', '昨日连板数', '竞价涨幅%', '竞价额亿', '竞价额环比%', '总市值亿', '涨停原因']
   },
   {
-    key: '昨日核心池', label: '核心池',
+    key: '昨日核心池', label: '核心池', top: ['竞价额亿', '成交额(亿)'],
     rule: '前一交易日收盘成交额 Top15（养家心法 核心溢价 的股票池）；拼接昨日收盘行情列',
     cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '昨日涨跌幅%', '昨日成交额亿', '昨日换手率%', '昨日收盘价', '昨日连板数', '涨停原因']
   },
   {
-    key: '昨日妖股池', label: '妖股池',
+    key: '昨日妖股池', label: '妖股池', top: ['竞价额亿', '成交额(亿)'],
     rule: '前一交易日收盘涨幅 Top20（养家心法 妖股溢价 的股票池）；拼接昨日收盘行情列',
     cols: ['分组排名', '代码', '名称', '竞价涨幅%', '竞价额亿', '昨日涨跌幅%', '昨日成交额亿', '昨日换手率%', '昨日收盘价', '昨日连板数', '涨停原因']
   }
@@ -1322,19 +1328,25 @@ function renderAdCards(g, rows) {
   const host = $('#adCards');
   if (!host) return;
   if (!rows.length) { host.innerHTML = '<div class="ad-empty">该分组当日没有记录</div>'; return; }
-  const hidden = ['分组排名', '代码', '名称', '竞价涨幅%', '所属行业', '涨停原因'];
+  const top = g.top || ['竞价额亿', '成交额(亿)'];
+  const topKey = top[0], topLabel = top[1];
+  const hidden = ['分组排名', '代码', '名称', '竞价涨幅%', '所属行业', '涨停原因', '昨日连板数', topKey];
   const metricCols = g.cols.filter(c => !hidden.includes(c));
   const hasIndustry = g.cols.includes('所属行业');
   const hasReason = g.cols.includes('涨停原因');
+  const showBoard = g.cols.includes('昨日连板数');
   host.innerHTML = rows.map(r => {
     const rank = esc(r['分组排名'] || '--');
     const name = esc(r['名称'] || '--');
     const code = esc(r['代码'] || '--');
     const chgRaw = r['竞价涨幅%'] == null ? '' : String(r['竞价涨幅%']).trim();
     const chgCls = chgRaw === '' ? '' : signCls(Number(chgRaw));
+    const boardRaw = r['昨日连板数'] == null ? '' : String(r['昨日连板数']).trim();
+    const tags = adTagsHtml(r) + (showBoard && boardRaw ? `<span class="ad-tag board">${esc(boardRaw)}板</span>` : '');
     const kv = metricCols.map(c => `<div class="ad-kv"><span class="k">${esc(AD_COL_LABEL[c] || c)}</span><span class="v">${adInner(c, r)}</span></div>`).join('');
     let html = `<article class="ad-card">` +
-      `<div class="ad-card-head"><div class="ad-card-title"><span class="ad-rank">#${rank}</span><b>${name}</b><span class="ad-code">${code}</span>${adTagsHtml(r)}</div>` +
+      `<div class="ad-card-head"><div class="ad-card-main"><div class="ad-card-title"><span class="ad-rank">#${rank}</span><b>${name}</b><span class="ad-code">${code}</span></div>${tags ? `<div class="ad-card-tags">${tags}</div>` : ''}</div>` +
+      `<div class="ad-card-km"><b>${adInner(topKey, r)}</b><small>${esc(topLabel)}</small></div>` +
       `<div class="ad-card-chg ${chgCls}"><b>${adInner('竞价涨幅%', r)}</b><small>竞价涨幅</small></div></div>`;
     if (kv) html += `<div class="ad-kvgrid">${kv}</div>`;
     if (hasIndustry) html += `<div class="ad-card-industry"><span class="k">所属行业</span>${esc(r['所属行业'] || '--')}</div>`;
@@ -1428,7 +1440,7 @@ function renderNote() {
       <li>总览页第一张“收盘 / 竞价情绪分趋势”与 Streamlit「情绪深度分析」同口径，直接由总表原始列实时计算（总表本身不存情绪分列）：收盘 6 项指标、竞价 5 项指标（总表无竞价_核心赚钱），各做近 10 日滚动百分位（极弱/跌停反向）后取均值，窗口可选 60 / 120 / 全部；卡片分位为本页实时按原始列算出的窗口分位。</li>
       <li><b>竞价 / 收盘显示与回退规则</b>：交易日 09:25 采集竞价、15:45 采集收盘；情绪总表同一日期先有竞价列，收盘采集后补齐收盘列。页面用当天行判断阶段：<code>收盘_总额</code> 或 <code>收盘_全场涨跌比</code> 有值 → 正常显示“收盘 + 竞价”；两者都为空且竞价有值 → 隐藏收盘区、标题提示“竞价（今日收盘尚未生成）”，情绪分位页自动切到竞价口径。历史日期同理（缺收盘的日子按竞价展示）。</li>
       <li><b>数据更新</b>：本页不带任何数据；打开页面会自动从源码仓/CNB 镜像获取最新 CSV，也可点右上角“数据刷新”重新获取。获取失败时可点“更多 ▾ → 下载源文件”手动下载后再“导入”；数据保存在本机浏览器。</li>
-      <li><b>竞价明细页（首版）</b>：读取同源 <code>auction_detail/YYYY-MM-DD.csv</code> 与 <code>auction_detail_summary.csv</code>；默认显示 7 个分组（竞价涨停、Top15、大市值异动、三连板及以上、二连板、核心池、妖股池）。竞价涨停排最前并按封单额降序，字段为封单 / 涨跌幅 / 昨日连板 / 合并原因（含 ST，标题注明剔ST家数并对齐总表 <code>竞价_涨停</code>）；原因列合并显示：昨日涨停用昨日涨停原因，未涨停用历史涨停原因；竞价一字并入竞价涨停，不再单独分组；跌停、强势、极弱、突发放量分组已移除；不做“昨日涨停今日竞价”名单，只显示昨日涨停股今日竞价均值、妖股溢价与差值；不做竞价大幅高低开。大市值异动按总市值降序；昨日核心池 / 妖股池拼接昨日收盘价、昨日涨跌幅、昨日成交额、昨日换手率及昨日连板列。连板拆成三连板及以上（≥3 板）与二连板（=2 板）两个分组，不再按家数压缩门槛。历史涨停原因精简为最多 6 个词；所属概念不再输出/展示。手机端（≤640px）自动切换为卡片式列表，桌面与平板保留表格；首版内置 2026-11-17 起交易日，缺失日期页内会提示。</li>
+      <li><b>竞价明细页（首版）</b>：读取同源 <code>auction_detail/YYYY-MM-DD.csv</code> 与 <code>auction_detail_summary.csv</code>；默认显示 7 个分组（竞价涨停、Top15、大市值异动、三连板及以上、二连板、核心池、妖股池）。竞价涨停排最前并按封单额降序，字段为封单 / 涨跌幅 / 昨日连板 / 合并原因（含 ST，标题注明剔ST家数并对齐总表 <code>竞价_涨停</code>）；原因列合并显示：昨日涨停用昨日涨停原因，未涨停用历史涨停原因；竞价一字并入竞价涨停，不再单独分组；跌停、强势、极弱、突发放量分组已移除；不做“昨日涨停今日竞价”名单，只显示昨日涨停股今日竞价均值、妖股溢价与差值；不做竞价大幅高低开。大市值异动按总市值降序；昨日核心池 / 妖股池拼接昨日收盘价、昨日涨跌幅、昨日成交额、昨日换手率及昨日连板列。连板拆成三连板及以上（≥3 板）与二连板（=2 板）两个分组，不再按家数压缩门槛。历史涨停原因精简为最多 6 个词；所属概念不再输出/展示。手机端（≤640px）自动切换为卡片式列表，桌面与平板保留表格；卡片头部按「股票名称 / 关键指标 / 竞价涨幅」排列，ST、涨停、跌停、昨日连板数标签放在名称下方（连板标签浅黄底紫字）；关键指标：涨停=封单、Top15=成交额、大市值=总市值、三连板及以上/二连板/核心池/妖股池=成交额；首版内置 2026-11-17 起交易日，缺失日期页内会提示。</li>
     </ul>`;
 }
 
