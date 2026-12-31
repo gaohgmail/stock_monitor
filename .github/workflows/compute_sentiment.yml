@@ -45,6 +45,8 @@ jobs:
       - name: Run sentiment table builder (69 cols, stdlib only)
         run: python scripts/compute_sentiment.py --mode missing
 
+      # 09:25 竞价行情更新后 run_script.yml 也会派发本工作流（AUCTION_UPDATED），
+      # 因此竞价明细在竞价阶段即生成；收盘触发时同日覆盖一次。
       - name: Build auction detail CSVs (09:25 snapshot)
         run: |
           python scripts/build_auction_details.py \

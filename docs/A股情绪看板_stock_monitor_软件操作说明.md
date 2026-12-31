@@ -56,6 +56,8 @@ A股情绪看板由三部分组成：
 - GitCode 数据源仍使用公开只读 contents API：`https://api.gitcode.com/api/v5/repos/gaoh17/sentiment/contents/daily_sentiment_trend.csv?ref=main`（不带 token，偶发 HTTP 429）；
 - “下载源文件”跟随当前数据源：CNB 打开 CNB 文件页，GitCode 打开 GitCode 文件页。
 
+> 2026-12-31 新增新页面「竞价明细」页签（首版 v1.0）：口径、字段、计算时机与数据加载方式见 [`竞价个股明细_v1_说明.md`](./竞价个股明细_v1_说明.md)；旧页面 `index.html` 暂未同步。
+
 ## 二、GitHub Pages 看板使用说明
 
 > 以下 1~3 小节主要描述旧页面 `index.html`；新页面 `local.html` 的图表与旧页面一致，差异在顶部按钮（日期选择 / ◀ / ▶ / 当前日 / 数据刷新 / 更多 ▾）和数据获取方式：默认从 CNB 获取，另有“数据源 / 下载源文件 / 导入 / 安装App”折叠菜单。
