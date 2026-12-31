@@ -1,6 +1,6 @@
 # A股情绪看板（stock_monitor）软件操作说明
 
-> 适用版本：2026-12-30（双页面版：旧页面同源每日更新 + 新页面独立 GitCode 自动获取）
+> 适用版本：2026-12-31（双页面版：旧页面同源每日更新 + 新页面默认 CNB、可切 GitCode）
 > 维护仓库：GitHub `gaohgmail/stock_monitor`、CNB `gaohgmail/a-share-monitor`、GitCode `gaoh17/sentiment`
 
 ## 一、这套软件是什么
@@ -11,14 +11,14 @@ A股情绪看板由三部分组成：
 2. **数据存储**：HuggingFace 数据仓保存原始行情与派生的情绪总表；
 3. **网页看板**：GitHub Pages 上并存两个互相独立的页面：
    - 旧页面 `index.html`：读取 Pages 同源 `daily_sentiment_trend.csv`，每天随情绪总表自动部署更新；
-   - 新页面 `local.html`：页面本身不带数据，打开时自动从 GitCode 公开 API 获取最新 CSV，并保存到浏览器本地。
+   - 新页面 `local.html`：页面本身不带数据，打开时默认从 CNB 公开镜像读取最新 CSV（Pages 构建时暂存为同源快照），可切换 GitCode，并保存到浏览器本地。
 
 ### 访问地址
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
 | 旧页面（GitHub Pages） | https://gaohgmail.github.io/stock_monitor/ | 读取 Pages 同源情绪总表 CSV，每日随数据自动部署更新 |
-| 新页面（本地数据版） | https://gaohgmail.github.io/stock_monitor/local.html | 页面不带数据；自动从 GitCode 获取 CSV + 本地浏览器缓存，支持手动导入 |
+| 新页面（本地数据版） | https://gaohgmail.github.io/stock_monitor/local.html | 页面不带数据；默认 CNB、可切 GitCode，加本地浏览器缓存，支持手动导入 |
 | Streamlit 应用 | https://stockmonitor-888.streamlit.app | 传统 Streamlit 页面 |
 | GitCode Pages 镜像 | https://gitcode.host/gaoh17/sentiment | 国内镜像看板 |
 | GitHub 源码仓库 | https://github.com/gaohgmail/stock_monitor | Pages 源码、工作流、说明文档 |
@@ -40,25 +40,25 @@ A股情绪看板由三部分组成：
 | 项目 | 旧页面 `index.html` | 新页面 `local.html` |
 |---|---|---|
 | 访问地址 | `/stock_monitor/` | `/stock_monitor/local.html` |
-| 页面数据 | 读取 Pages 同源 `daily_sentiment_trend.csv` | 打开时自动请求 GitCode API；同时支持手动导入 CSV |
-| 数据更新 | GitHub 计算情绪表 → 提交 CSV → 自动触发 Pages 部署 | CNB 更新 GitCode 公开仓 → 新页面自动获取；也可“数据刷新”重新获取 |
+| 页面数据 | 读取 Pages 同源 `daily_sentiment_trend.csv` | 默认读取 CNB 暂存快照 `cnb_daily_sentiment_trend.csv`；可切 GitCode API；支持手动导入 CSV |
+| 数据更新 | GitHub 计算情绪表 → 提交 CSV → 自动触发 Pages 部署 | CNB 更新公开镜像 → Pages 构建时暂存 CNB 快照 → 新页面自动获取；也可“数据刷新”重新获取 |
 | 页面是否带数据 | Pages artifact 带同源 CSV | Pages artifact 不带数据，只是固定静态空壳 |
 | PWA 安装 | `manifest.webmanifest`，名称“A股情绪看板” | `manifest.local.webmanifest`，名称“A股情绪总表 · 本地数据版”/简称“情绪本地版” |
-| 本地缓存 | 无（浏览器/Service Worker 缓存页面和旧逻辑） | `localStorage` 键 `stock_monitor_local_csv_v1`，保存最近一次导入/获取的 CSV |
+| 本地缓存 | 无（浏览器/Service Worker 缓存页面和旧逻辑） | `localStorage` 键 `stock_monitor_local_csv_v1` 保存最近一次 CSV；`sentiment_data_source` 保存数据源（默认 `cnb`） |
 | 离线 | 依赖浏览器缓存 | 有本地 CSV 时可离线查看；数据不会上传 |
 
 说明：
 
 - 两页共用同一个域名和同一个 `sw.js`，但 `sw.js` 分别缓存 `index.html` / `local.html`，不缓存任何 CSV；正常同时使用互不覆盖；
-- 清理浏览器站点数据会同时清掉两页的缓存；新页面的本地 CSV 也会被清掉，重新打开会自动从 GitCode 拉取；
-- 新页面获取 GitCode 数据使用的是公开只读 contents API：
-  `https://api.gitcode.com/api/v5/repos/gaoh17/sentiment/contents/daily_sentiment_trend.csv?ref=main`
-  不带 token，响应带 CORS 头，返回 JSON（内容 base64），不是私密接口；
-- GitCode 文件页/raw 地址直接请求会返回 HTML 且无 CORS，所以不能当前端直读 CSV 用；手动下载仍走“更多 → 下载源文件”。
+- 清理浏览器站点数据会同时清掉两页的缓存；新页面的本地 CSV 与数据源选择也会被清掉，重新打开会恢复默认 CNB；
+- 新页面默认 CNB：`https://cnb.cool/gaohgmail/temp/-/git/raw/main/daily_sentiment_trend.csv` 的 CORS 只允许 `https://docs.cnb.cool`，浏览器不能跨域直读；因此 `pages_deploy.yml` 在 GitHub Actions runner 侧拉取 CNB raw，校验后暂存为同源 `cnb_daily_sentiment_trend.csv`，页面默认读取它（不可用或落后时回退到 Pages 同源 `daily_sentiment_trend.csv`）；
+- 新页面“更多 ▾ → 数据源”可切换 CNB（默认） / GitCode，选择保存在浏览器本地；
+- GitCode 数据源仍使用公开只读 contents API：`https://api.gitcode.com/api/v5/repos/gaoh17/sentiment/contents/daily_sentiment_trend.csv?ref=main`（不带 token，偶发 HTTP 429）；
+- “下载源文件”跟随当前数据源：CNB 打开 CNB 文件页，GitCode 打开 GitCode 文件页。
 
 ## 二、GitHub Pages 看板使用说明
 
-> 以下 1~3 小节主要描述旧页面 `index.html`；新页面 `local.html` 的图表与旧页面一致，差异在顶部按钮（日期选择 / ◀ / ▶ / 当前日 / 数据刷新 / 更多 ▾）和数据获取方式：打开自动从 GitCode 获取，另有“下载源文件 / 导入 / 安装App”折叠菜单。
+> 以下 1~3 小节主要描述旧页面 `index.html`；新页面 `local.html` 的图表与旧页面一致，差异在顶部按钮（日期选择 / ◀ / ▶ / 当前日 / 数据刷新 / 更多 ▾）和数据获取方式：默认从 CNB 获取，另有“数据源 / 下载源文件 / 导入 / 安装App”折叠菜单。
 
 ### 1. 顶部导航栏
 
@@ -135,8 +135,8 @@ A股情绪看板由三部分组成：
 - 69 列，包含竞价和收盘两套指标；
 - 页面只保留 `收盘_全场涨跌比` 或 `竞价_全场涨跌比` 有值的交易日；
 - Pages 部署时会把该文件原样复制为站点目录下的 `daily_sentiment_trend.csv`，供**旧页面** `index.html` 直接 `fetch` 同源文件；
-- 新页面 `local.html` 不读取同源 CSV，也不依赖 Pages 携带数据；它打开时自动从 GitCode API 获取并写入浏览器本地缓存；
-- 2026-12-30 恢复旧页面每日数据部署后，Pages artifact 重新包含同源 CSV；新页面行为不变。
+- 新页面 `local.html` 默认读取 Pages 构建时暂存的 CNB 快照 `cnb_daily_sentiment_trend.csv`，并写入浏览器本地缓存；也可在“更多 → 数据源”切到 GitCode API；
+- 2026-12-30 恢复旧页面每日数据部署后，Pages artifact 重新包含同源 CSV；新页面默认不读它，仅在 CNB 快照缺失时回退。
 
 ### 2. 情绪分公式
 
@@ -238,12 +238,12 @@ A股情绪看板由三部分组成：
 
 ### 5. Pages 是否需要每日推送？
 
-2026-12-30 已恢复：**旧页面需要每日自动部署一次，新页面不需要**。
+2026-12-30 已恢复：**旧页面需要每日自动部署一次；新页面默认 CNB 快照也随 Pages 部署更新**。
 
 - 旧页面 `index.html` 读取 Pages 构建产物里的同源 CSV；
 - `Compute Sentiment` 每天更新 `analysis_results/market_daily/daily_sentiment_trend.csv` 后自动提交，并显式触发 `pages_deploy`；Pages 构建时复制 CSV，旧页面随之更新；
-- 新页面 `local.html` 不读同源 CSV，走 GitCode API + 本地缓存；即使 Pages 重新带 CSV、每天部署，对新页面也没有影响；
-- 两页同时存在时：旧页面看 GitHub 每日数据，新页面看 GitCode 最新数据，互不覆盖。
+- 新页面 `local.html` 默认读取 Pages 构建时从 CNB 公开镜像暂存的 `cnb_daily_sentiment_trend.csv`（CNB 抓取失败或数据落后时回退仓库 CSV），也可切换 GitCode API；
+- 两页同时存在时：旧页面看 GitHub 每日数据，新页面默认看 CNB 镜像快照，互不覆盖。
 
 ## 五、手动操作
 
@@ -263,7 +263,7 @@ python3 -m http.server 8000
 # 浏览器打开 http://localhost:8000/
 ```
 
-本地预览旧页面时需确保 `daily_sentiment_trend.csv` 与 `index.html` 同目录；新页面 `local.html` 不依赖同目录 CSV，直接打开即可自动请求 GitCode API（本地 `file://` 可能受 CORS 限制，建议用 `python3 -m http.server`）。
+本地预览旧页面时需确保 `daily_sentiment_trend.csv` 与 `index.html` 同目录；新页面默认读取同目录 `cnb_daily_sentiment_trend.csv`（不存在时回退 `daily_sentiment_trend.csv`），直接打开时需先准备这个快照文件；也可切 GitCode 或手动导入（本地 `file://` 可能受 CORS 限制，建议用 `python3 -m http.server`）。
 
 ### 3. 页面数据不更新怎么办
 
@@ -332,7 +332,7 @@ auction_virtual/README.md                    # 数据说明副本
 | 文件 | 作用 |
 |---|---|
 | `docs/index.html` | 旧页面（每日同源 CSV 版，内联 CSS/JS） |
-| `docs/local.html` | 新页面（本地数据版：自动 GitCode API 获取 + 手动导入 + 本地缓存） |
+| `docs/local.html` | 新页面（本地数据版：默认 CNB 快照 + 可切 GitCode API + 手动导入 + 本地缓存） |
 | `docs/sw.js` | Service Worker，只缓存静态页面壳；分别处理 index/local 导航，不缓存 CSV |
 | `docs/manifest.webmanifest` | 旧页面 PWA 配置（名称“A股情绪看板”，start_url `./`） |
 | `docs/manifest.local.webmanifest` | 新页面独立 PWA 配置（名称“A股情绪总表 · 本地数据版”，start_url `./local.html?source=pwa`） |
@@ -391,8 +391,8 @@ auction_virtual/README.md                    # 数据说明副本
 ## 十、快速检查清单
 
 - [ ] 旧页面 `index.html` 能打开，09:27 / 15:47 左右能看到当日新数据
-- [ ] 新页面 `local.html` 打开后自动从 GitCode 获取最新 CSV（无本地缓存时也能加载）
-- [ ] 新页面 `更多 ▾ → 下载源文件 / 导入 / 安装App` 正常，可安装为“情绪本地版”
+- [ ] 新页面 `local.html` 打开后默认从 CNB 获取最新 CSV（无本地缓存时也能加载）
+- [ ] 新页面 `更多 ▾ → 数据源` 可在 CNB（默认）/ GitCode 间切换，下载源文件 / 导入 / 安装App 正常，可安装为“情绪本地版”
 - [ ] 旧页面“A股情绪”和新页面“情绪本地版”可同时安装、互不覆盖
 - [ ] 日期下拉/◀▶可用
 - [ ] 顶部 ⟳ 能强制刷新

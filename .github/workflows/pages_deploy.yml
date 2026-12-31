@@ -3,7 +3,8 @@ name: Deploy GitHub Pages (旧页面同源数据 + 新页面静态壳)
 # 2026-12-30: 恢复旧页面每日数据部署；新页面 local.html 完全独立：
 # - 站点复制 docs/ 静态页面，并把情绪总表复制为 _site/daily_sentiment_trend.csv；
 # - 旧页面 index.html 读取 Pages 同源 CSV，随每日情绪计算自动更新；
-# - 新页面 local.html 不读同源 CSV，自动走 GitCode API + 本地缓存；
+# - 新页面 local.html 默认读 CNB：构建时把 CNB 镜像暂存为 _site/cnb_daily_sentiment_trend.csv，
+#   GitCode 作为可选数据源（contents API + 本地缓存）；
 # - 新页面用独立 manifest.local.webmanifest，sw.js 不缓存 CSV，两页互不干扰。
 on:
   # 2026-12-30: 旧页面恢复每日数据部署；docs/ 改动也触发发布。
@@ -47,7 +48,7 @@ jobs:
       - name: Build _site (静态页面 + 旧页面同源情绪 CSV)
         run: |
           python - <<'PY'
-          import csv, io, os, shutil
+          import csv, io, os, shutil, urllib.request
           SITE = '_site'
           SRC = 'analysis_results/market_daily/daily_sentiment_trend.csv'
           if os.path.isdir(SITE):
@@ -61,14 +62,48 @@ jobs:
                   shutil.copytree(src, dst)
               else:
                   shutil.copy2(src, dst)
-          # 旧页面 index.html 读取同源 CSV；新页面 local.html 不读它，走 GitCode API
+          # 旧页面 index.html 读取同源 CSV；新页面 local.html 默认读 CNB 暂存快照，GitCode 可选
           shutil.copy2(SRC, os.path.join(SITE, 'daily_sentiment_trend.csv'))
           with io.open(SRC, 'r', encoding='utf-8-sig', newline='') as f:
               rows = list(csv.DictReader(f))
           rows = [r for r in rows if ((r.get('收盘_全场涨跌比') or '').strip() or (r.get('竞价_全场涨跌比') or '').strip())]
           last = rows[-1] if rows else {}
+
+          def fresh_sig(r):
+              if not r:
+                  return ('', 0)
+              has_close = bool((r.get('收盘_全场涨跌比') or '').strip() or (r.get('收盘_总额') or '').strip())
+              return ((r.get('日期') or '').strip(), 1 if has_close else 0)
+
+          # GitHub Pages 静态页无法跨域直读 CNB raw（CORS 仅允许 docs.cnb.cool），
+          # 因此构建时在 runner 侧拉取 CNB 公开镜像并保存为同源快照；若 CNB 抓取失败或落后，回退到仓库同源 CSV。
+          cnb_bytes = None
+          cnb_last = None
+          try:
+              req = urllib.request.Request(
+                  'https://cnb.cool/gaohgmail/temp/-/git/raw/main/daily_sentiment_trend.csv',
+                  headers={'User-Agent': 'stock-monitor-pages-build/1.0'})
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  if resp.status == 200:
+                      b = resp.read()
+                      txt = b.decode('utf-8-sig')
+                      crows = [r for r in csv.DictReader(io.StringIO(txt))
+                               if ((r.get('收盘_全场涨跌比') or '').strip() or (r.get('竞价_全场涨跌比') or '').strip())]
+                      if len(crows) > 20 and fresh_sig(crows[-1])[0]:
+                          cnb_bytes, cnb_last = b, crows[-1]
+          except Exception as e:
+              print('cnb snapshot fetch failed:', repr(e))
+          cnb_site = os.path.join(SITE, 'cnb_daily_sentiment_trend.csv')
+          cnb_selected = 'repo-fallback'
+          if cnb_bytes is not None and fresh_sig(cnb_last) >= fresh_sig(last):
+              with open(cnb_site, 'wb') as f:
+                  f.write(cnb_bytes)
+              cnb_selected = 'CNB'
+          else:
+              shutil.copy2(SRC, cnb_site)
           print('pages site built:', sorted(os.listdir(SITE)), 'total', len(rows), 'rows, latest', last.get('日期', '--'),
-                'close_total=', last.get('收盘_总额', ''), 'auction_total=', last.get('竞价_总额', ''))
+                'close_total=', last.get('收盘_总额', ''), 'auction_total=', last.get('竞价_总额', ''),
+                'cnb_snapshot=', cnb_selected, 'cnb_latest=', ((cnb_last or {}).get('日期') or '--'))
           PY
 
       - name: Configure Pages

@@ -48,6 +48,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .morePanel{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:160;min-width:132px;padding:6px;border-radius:8px;background:#1e3a8a;border:1px solid rgba(255,255,255,.35);box-shadow:0 10px 26px rgba(15,23,42,.35);flex-direction:column;gap:6px}
 .moreWrap.open .morePanel{display:flex}
 .morePanel button,.morePanel a.tbtn{width:100%;justify-content:flex-start;text-align:left;white-space:nowrap;min-height:32px;box-sizing:border-box}
+.morePanel label{font-size:10px;color:#bfdbfe;padding:0 3px}
+.morePanel select{width:100%;background:#fff;color:#1e3a8a;border:0;border-radius:6px;padding:6px 8px;font-size:12px;min-height:32px}
+.morePanel select option{color:#111;background:#fff}
 html.standalone .install-btn{display:none!important}
 .tabs{max-width:1440px;margin:0 auto;padding:0 14px;display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
@@ -232,12 +235,17 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
 <body>
 <div class="topbar">
   <div class="topbar-in">
-    <div class="brand">A股情绪总表 · 收盘/竞价<small>本地数据版 · GitCode自动获取 / 手动导入CSV · 69 列总表</small></div>
+    <div class="brand">A股情绪总表 · 收盘/竞价<small>本地数据版 · CNB / GitCode 自动获取 / 手动导入CSV · 69 列总表</small></div>
     <div class="spacer"></div>
     <div class="moreWrap" id="moreWrap">
       <button id="moreBtn" type="button" title="更多操作" aria-haspopup="true" aria-expanded="false">更多 ▾</button>
       <div class="morePanel" id="morePanel">
-        <a id="sourceLink" class="tbtn" href="https://gitcode.com/gaoh17/sentiment/blob/main/daily_sentiment_trend.csv" target="_blank" rel="noopener" title="打开 GitCode 公开仓库源文件页，手动下载最新 CSV">下载源文件</a>
+        <label for="sourceSel">数据源</label>
+        <select id="sourceSel" aria-label="选择数据源">
+          <option value="cnb">CNB 公开镜像（默认）</option>
+          <option value="gitcode">GitCode（API）</option>
+        </select>
+        <a id="sourceLink" class="tbtn" href="https://cnb.cool/gaohgmail/temp/-/blob/main/daily_sentiment_trend.csv" target="_blank" rel="noopener" title="打开当前数据源文件页，手动下载最新 CSV">下载源文件</a>
         <button id="importBtn" type="button" title="导入手动下载的 daily_sentiment_trend.csv">导入</button>
         <button id="installBtn" class="install-btn" type="button" title="安装到桌面 / 主屏幕">📲 安装App</button>
       </div>
@@ -247,7 +255,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <button id="prevBtn" title="前一交易日（←）" aria-label="前一交易日">◀</button>
       <button id="nextBtn" title="后一交易日（→）" aria-label="后一交易日">▶</button>
       <button id="latestBtn">当前日</button>
-      <button id="refreshBtn" type="button" title="从 GitCode 获取最新数据并与当前显示比对" aria-label="数据刷新">数据刷新</button>
+      <button id="refreshBtn" type="button" title="从当前数据源获取最新数据并与当前显示比对" aria-label="数据刷新">数据刷新</button>
       <input id="fileInput" type="file" accept=".csv,text/csv" style="display:none">
     </div>
   </div>
@@ -1330,6 +1338,46 @@ function applyDataset(parsed, updated, source) {
   bindOnce();
 }
 const GITCODE_API = 'https://api.gitcode.com/api/v5/repos/gaoh17/sentiment/contents/daily_sentiment_trend.csv?ref=main';
+const GITCODE_PAGE = 'https://gitcode.com/gaoh17/sentiment/blob/main/daily_sentiment_trend.csv';
+const CNB_SNAPSHOT = './cnb_daily_sentiment_trend.csv';
+const CNB_PAGE = 'https://cnb.cool/gaohgmail/temp/-/blob/main/daily_sentiment_trend.csv';
+const SOURCE_KEY = 'sentiment_data_source';
+const SOURCE_NAMES = { cnb: 'CNB', gitcode: 'GitCode' };
+let refreshBusy = false;
+function normSource(s) { return s === 'gitcode' ? 'gitcode' : 'cnb'; }
+function currentSource() {
+  try { return normSource(localStorage.getItem(SOURCE_KEY) || 'cnb'); } catch (_) { return 'cnb'; }
+}
+let dataSource = currentSource();
+function updateSourceUI() {
+  const sel = $('#sourceSel');
+  if (sel && sel.value !== dataSource) sel.value = dataSource;
+  const link = $('#sourceLink');
+  if (link) {
+    link.href = dataSource === 'cnb' ? CNB_PAGE : GITCODE_PAGE;
+    link.title = '打开 ' + SOURCE_NAMES[dataSource] + ' 源文件页，手动下载最新 CSV';
+  }
+  const btn = $('#refreshBtn');
+  if (btn && !refreshBusy) btn.title = '从 ' + SOURCE_NAMES[dataSource] + ' 获取最新数据并与当前显示比对';
+}
+function setSource(src, persist) {
+  dataSource = normSource(src);
+  if (persist) { try { localStorage.setItem(SOURCE_KEY, dataSource); } catch (_) {} }
+  updateSourceUI();
+}
+async function fetchCnbSnapshotCsv() {
+  // GitHub Pages 构建时把 CNB 公开镜像暂存为同源 CSV，浏览器无需跨域请求 CNB raw。
+  let r = await fetch(CNB_SNAPSHOT + '?ts=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) r = await fetch('./daily_sentiment_trend.csv?ts=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const text = await r.text();
+  if (!text || text.length < 100) throw new Error('CNB 文件内容为空');
+  return { text, sha: '' };
+}
+async function fetchSourceCsv() {
+  if (dataSource === 'cnb') return fetchCnbSnapshotCsv();
+  return fetchGitCodeCsv();
+}
 function b64ToUtf8(b64) {
   const bin = atob(String(b64 || '').replace(/\s+/g, ''));
   const bytes = new Uint8Array(bin.length);
@@ -1345,32 +1393,32 @@ async function fetchGitCodeCsv() {
   if (!text || text.length < 100) throw new Error('GitCode 文件内容为空');
   return { text, sha: j.sha || '' };
 }
-let refreshBusy = false;
 async function refreshData(silent) {
   if (refreshBusy) return false;
   refreshBusy = true;
+  const src = dataSource, srcName = SOURCE_NAMES[src];
   const btn = $('#refreshBtn');
   if (btn) { btn.disabled = true; btn.textContent = '获取中…'; }
   try {
-    // 2026-12-30: 自动从 GitCode API 获取最新 CSV（接口支持跨域）；Pages 本身仍不带任何数据。
-    const got = await fetchGitCodeCsv();
+    // 默认 CNB：读取 Pages 构建时从 CNB 镜像暂存的同源 CSV；GitCode：走 contents API。
+    const got = await fetchSourceCsv();
     const parsed = parseSentimentCSV(got.text);
-    if (!parsed.rows.length) throw new Error('GitCode 文件无可用数据行');
+    if (!parsed.rows.length) throw new Error(srcName + ' 文件无可用数据行');
     const oldInfo = latestInfo(ROWS), info = latestInfo(parsed.rows);
     if (!ROWS.length || isNewerRows(parsed.rows, ROWS)) {
       try { localStorage.setItem(LOCAL_KEY, got.text); } catch (_) {}
-      applyDataset(parsed, info.date, 'gitcode');
-      if (!silent) showDataMsg(`已从 GitCode 更新：${oldInfo.date ? oldInfo.date + ' → ' : ''}${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+      applyDataset(parsed, info.date, src);
+      if (!silent) showDataMsg(`已从 ${srcName} 更新：${oldInfo.date ? oldInfo.date + ' → ' : ''}${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
       return true;
     }
-    if (!silent) showDataMsg(`已是最新：GitCode ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}，与当前显示一致`, 'ok');
+    if (!silent) showDataMsg(`已是最新：${srcName} ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}，与当前显示一致`, 'ok');
     return false;
   } catch (e) {
-    if (!silent) showDataMsg('从 GitCode 获取失败：' + e.message + '；可稍后重试，或“下载源文件”后手动导入', 'warn');
+    if (!silent) showDataMsg(`从 ${srcName} 获取失败：${e.message}；可切换数据源，或“下载源文件”后手动导入`, 'warn');
     throw e;
   } finally {
     refreshBusy = false;
-    if (btn) { btn.disabled = false; btn.textContent = '数据刷新'; }
+    if (btn) { btn.disabled = false; btn.textContent = '数据刷新'; updateSourceUI(); }
   }
 }
 async function importLocalFile(file) {
@@ -1393,6 +1441,16 @@ async function importLocalFile(file) {
   }
 }
 if ($('#refreshBtn')) $('#refreshBtn').addEventListener('click', () => { refreshData(false).catch(() => {}); });
+if ($('#sourceSel')) {
+  $('#sourceSel').value = dataSource;
+  $('#sourceSel').addEventListener('change', e => {
+    setSource(e.target.value, true);
+    if (refreshBusy) { showDataMsg('正在获取中，稍后会自动按新数据源刷新', 'warn'); return; }
+    showDataMsg('已切换到 ' + SOURCE_NAMES[dataSource] + '，正在刷新…', 'ok');
+    refreshData(false).catch(() => {});
+  });
+}
+updateSourceUI();
 if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const fi = $('#fileInput'); if (fi) { fi.value = ''; fi.click(); } });
 if ($('#fileInput')) $('#fileInput').addEventListener('change', e => { importLocalFile(e.target.files && e.target.files[0]); });
 // 2026-12-30: 页面不再读取同源 CSV，停用自动探测刷新；数据更新统一走“下载源文件 → 导入”。
@@ -1442,7 +1500,7 @@ function showEmptyState() {
   const div = document.createElement('div');
   div.id = 'emptyState';
   div.style.cssText = 'margin:12px 12px 0;padding:16px;border:1px solid #f59e0b;border-radius:12px;background:#fffbeb;color:#78350f;font-size:14px;line-height:1.8;';
-  div.innerHTML = '<b>还没有取到数据</b><br>本页只是固定空页面，不带任何数据；打开页面会自动从 GitCode 获取最新 CSV。<br>如果自动获取失败，请点击右上角 <b>更多 ▾ → 下载源文件</b>，保存 <code>daily_sentiment_trend.csv</code> 后再点击 <b>导入</b>。';
+  div.innerHTML = '<b>还没有取到数据</b><br>本页只是固定空页面，不带任何数据；打开页面会自动从当前数据源（默认 CNB）获取最新 CSV。<br>如果自动获取失败，可在右上角 <b>更多 ▾ → 数据源</b> 切换，或点击 <b>下载源文件</b>，保存 <code>daily_sentiment_trend.csv</code> 后再点击 <b>导入</b>。';
   host.prepend(div);
 }
 async function bootLocalPage() {
@@ -1457,15 +1515,17 @@ async function bootLocalPage() {
   try {
     const updated = await refreshData(true);
     const info = latestInfo(ROWS);
-    if (updated) showDataMsg(`已从 GitCode 自动获取：${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
-    else if (ROWS.length) showDataMsg(`GitCode 已检查：本地数据 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'} 已是最新`, 'ok');
+    const srcName = SOURCE_NAMES[dataSource];
+    if (updated) showDataMsg(`已从 ${srcName} 自动获取：${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}`, 'ok');
+    else if (ROWS.length) showDataMsg(`${srcName} 已检查：本地数据 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'} 已是最新`, 'ok');
   } catch (e) {
+    const srcName = SOURCE_NAMES[dataSource];
     if (ROWS.length) {
       const info = latestInfo(ROWS);
-      showDataMsg(`GitCode 自动获取失败，已用本地缓存 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}：${e.message}`, 'warn');
+      showDataMsg(`${srcName} 自动获取失败，已用本地缓存 ${info.date}${info.close ? '（含收盘）' : '（仅竞价）'}：${e.message}`, 'warn');
     } else {
       showEmptyState();
-      showDataMsg('GitCode 自动获取失败：' + e.message + '；可手动“更多 ▾ → 下载源文件 → 导入”', 'warn');
+      showDataMsg(`${srcName} 自动获取失败：${e.message}；可手动“更多 ▾ → 数据源 / 下载源文件 → 导入”`, 'warn');
     }
   }
   const tabParam = new URLSearchParams(location.search).get('tab');

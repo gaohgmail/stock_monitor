@@ -1,7 +1,7 @@
 {
   "name": "A股情绪总表 · 本地数据版",
   "short_name": "情绪本地版",
-  "description": "A股收盘/竞价情绪总表本地数据版：GitCode 源文件手动下载导入，本地保存数据。",
+  "description": "A股收盘/竞价情绪总表本地数据版：默认从 CNB 公开镜像获取，支持 GitCode 切换与手动导入 CSV。",
   "lang": "zh-CN",
   "id": "./local.html",
   "start_url": "./local.html?source=pwa",
