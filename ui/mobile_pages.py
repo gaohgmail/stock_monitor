@@ -14,10 +14,11 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from core.service_layer import market_service
 from modules import subthemes
-from modules.analyzer_market_1 import calculate_derivatives, process_single_date
 from modules.limit_structure import build_limit_data, load_market
 from tools.data_loader import get_trade_dates
+from tools.date_utils import ensure_datetime
 
 DESKTOP_URL = "https://stockmonitor-888.streamlit.app"
 PAGES_URL = "https://gaohgmail.github.io/stock_monitor/"
@@ -107,29 +108,21 @@ def _empty(text):
 
 @st.cache_data(ttl=900, show_spinner=False)
 def load_overview(date_str, trend_days=15):
-    """从 HF raw 行情即时计算所选日期及近若干交易日的情绪总表。"""
-    all_dates = [d.strftime("%Y-%m-%d") for d in get_trade_dates(count=400)]
-    window = [d for d in all_dates if d <= date_str][-trend_days:]
-    if date_str not in window:
-        window.append(date_str)
-    window = sorted(set(window))[-trend_days:]
+    """与桌面端同源：读取 GitHub 仓库内情绪总表（缺失日期再由服务层按需补算）。"""
+    all_dates = get_trade_dates(count=400)
+    window = [d for d in all_dates if d.strftime("%Y-%m-%d") <= date_str][-trend_days:]
+    date_obj = ensure_datetime(datetime.strptime(date_str, "%Y-%m-%d"))
+    if not any(d.strftime("%Y-%m-%d") == date_str for d in window):
+        window.append(date_obj)
+    window = sorted(window, key=lambda d: d.strftime("%Y-%m-%d"))[-trend_days:]
 
-    rows = []
-    for d in window:
-        try:
-            row = process_single_date(datetime.strptime(d, "%Y-%m-%d"))
-        except Exception:
-            row = None
-        if row:
-            rows.append(row)
-    if not rows:
+    df = market_service.get_market_sentiment(window)
+    if df is None or df.empty:
         return {"row": None, "rows": []}
 
-    df = pd.DataFrame(rows).sort_values("日期", key=lambda s: pd.to_datetime(s))
-    df = calculate_derivatives(df)
-    for c in ("_raw_date",):
-        if c in df.columns:
-            df = df.drop(columns=[c])
+    df = df.copy()
+    df["日期"] = df["日期"].astype(str)
+    df = df.sort_values("日期")
     records = df.to_dict("records")
     selected = next((r for r in records if str(r.get("日期")) == date_str), None)
     return {"row": selected, "rows": records}
@@ -273,7 +266,7 @@ def _yangjia_html(row, prev, stage):
 
 
 def render_overview(date_str):
-    with st.spinner("正在从 HuggingFace 拉取并计算情绪数据..."):
+    with st.spinner("正在加载情绪总表..."):
         data = load_overview(date_str)
     rows = data.get("rows") or []
     row = data.get("row")
@@ -294,7 +287,7 @@ def render_overview(date_str):
     _section("养家心法", "赚钱=收盘/昨收 · 承接=收盘/开盘 · 溢价=开盘/昨收；环比为日度差值")
     st.markdown(_yangjia_html(row, prev, stage), unsafe_allow_html=True)
 
-    _section(f"{stage}趋势", f"近 {len(rows)} 个交易日 · 数据来自 HF raw 即时计算")
+    _section(f"{stage}趋势", f"近 {len(rows)} 个交易日 · 与桌面版同源（GitHub 情绪总表）")
     metric = st.segmented_control(
         "趋势指标", ["涨跌比", "成交额"], default="涨跌比", key="mob_ov_trend",
         label_visibility="collapsed",
@@ -844,11 +837,12 @@ def render_more(date_str):
     _section("数据与说明", "手机版初版 · 4+1 页面结构")
     st.markdown(
         '<div class="m-info-card">'
-        '<div class="m-info-row"><span>数据来源</span><b>HuggingFace 数据仓</b></div>'
+        '<div class="m-info-row"><span>总览数据</span><b>GitHub 情绪总表（与桌面版一致）</b></div>'
+        '<div class="m-info-row"><span>涨停/题材/个股</span><b>HuggingFace 数据仓</b></div>'
         '<div class="m-info-row"><span>数据仓</span><b>GAOH17/stock-monitor-data</b></div>'
         '<div class="m-info-row"><span>代码仓库</span><b>GitHub（仅代码）</b></div>'
         '<div class="m-info-row"><span>当前日期</span><b>' + _e(date_str) + '</b></div>'
-        '<div class="m-info-note">总览/涨停/题材/个股均按需从 HF raw 行情拉取并在本机缓存；'
+        '<div class="m-info-note">总览读取 GitHub 情绪总表；涨停/题材/个股按需从 HF raw 行情拉取并在本机缓存；'
         '桌面深度页、涨停峰谷、题材深度分析等低频页面暂通过桌面版进入。</div>'
         '</div>',
         unsafe_allow_html=True,

@@ -364,7 +364,7 @@ def main():
 
     st.markdown(
         '<div class="m-header"><div><div class="m-title">A股复盘</div>'
-        '<div class="m-subtitle">手机版 · 数据按需来自 HuggingFace</div></div></div>',
+        '<div class="m-subtitle">总览同源 GitHub · 明细按需 HF</div></div></div>',
         unsafe_allow_html=True,
     )
 
