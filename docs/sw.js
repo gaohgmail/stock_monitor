@@ -1,5 +1,5 @@
 /* A股情绪看板 PWA Service Worker：只缓存静态页面壳，不缓存行情数据；行情按需从 CNB/GitCode 或本地导入获取 */
-const CACHE = 'stock-monitor-pages-static-v7';
+const CACHE = 'stock-monitor-pages-static-v8';
 const CORE = [
   './',
   './index.html',
