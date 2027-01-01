@@ -91,6 +91,8 @@ html.standalone .install-btn{display:none!important}
 .mcard.hl{border-color:#93c5fd;box-shadow:0 0 0 1px #93c5fd inset}
 .mcard .extra{font-size:10px;color:var(--sub);line-height:1.45;padding:0 0 5px;font-variant-numeric:tabular-nums;white-space:normal;word-break:break-word}
 .mcard .extra b{font-weight:600}
+.mcard .extra .exline{display:block;white-space:nowrap}
+.mcard .extra .exline+.exline{margin-top:1px}
 .statline{font-size:11px;color:#475569;background:#f8fafc;border:1px solid var(--line);border-radius:7px;padding:6px 9px;margin:-2px 0 8px;line-height:1.65;font-variant-numeric:tabular-nums}
 .statline .sep{color:#cbd5e1;margin:0 5px}
 .statline .sitem{display:inline-block;white-space:nowrap;margin-right:2px}
@@ -636,7 +638,7 @@ function cardExtraHtml(def, p, i, row) {
   }
   if (def.k === '全场涨跌比') {
     const core = row[p + '核心溢价'], yg = row[p + '妖股溢价'];
-    return `<div class="extra">核心溢价 <b class="${signCls(core)}">${isNil(core) ? '--' : signedNum(core, 2)}</b> · 妖股溢价 <b class="${signCls(yg)}">${isNil(yg) ? '--' : signedNum(yg, 2)}</b></div>`;
+    return `<div class="extra"><div class="exline">核心溢价 <b class="${signCls(core)}">${isNil(core) ? '--' : signedNum(core, 2)}</b></div><div class="exline">妖股溢价 <b class="${signCls(yg)}">${isNil(yg) ? '--' : signedNum(yg, 2)}</b></div></div>`;
   }
   if (def.extraKey) {
     const v = row[p + def.extraKey];
@@ -1450,7 +1452,7 @@ function renderNote() {
       <li><b>反向指标</b>（跌停、极弱）：数值/分位越高越弱，颜色与档位词反向处理——环比增加显示绿、减少显示红；窗口分位高分位=冰点（绿）、低分位=强势（红）。其余指标仍为增加红、减少绿。</li>
       <li>红涨绿跌：涨跌幅、溢价、diff 等按正负着色；<b>全场涨跌比</b>卡片主值 &lt;1 标绿、≥1 标红；卡片“较前日”里的<b>百分比</b>按自身正负着色（正红负绿）；环比数值仅表示较前日增加（红）或减少（绿），不代表好坏。</li>
       <li>“窗口分位”= 当前值在最近 ${WIN} 个交易日（含所选交易日）窗口内的百分位（越大越靠区间上沿）；“全样本”= 本页 ${ROWS.length} 日。</li>
-      <li><b>卡片较前日</b>：只显示绝对增减（金额 / 家数 / 涨跌比 / 百分点），不再显示后计算的环比百分比；总额卡片空行补充“前15占比（%）+ 较前日百分点”，全场涨跌比卡片空行补充“核心溢价 / 妖股溢价”。</li>
+      <li><b>卡片较前日</b>：只显示绝对增减（金额 / 家数 / 涨跌比 / 百分点），不再显示后计算的环比百分比；总额卡片空行补充“前15占比（%）+ 较前日百分点”，全场涨跌比卡片空行分两行补充“核心溢价 / 妖股溢价”（核心一行、妖股一行，避免挤压）。</li>
       <li><b>合并卡片</b>：涨停 / 跌停合并为一张卡片，强势≥7% / 极弱≤-7% 合并为一张卡片；两列分别显示数值、较前日变化（不计算百分比）和各自窗口分位条。</li>
       <li><b>窗口分位冷热配色</b>（同 v3.8）：≥80% 强势（红底）、60–80% 偏强（黄底）、40–60% 中性（灰底）、20–40% 偏弱（蓝底）、≤20% 冰点（绿底）；分位条长度 = 分位数值，颜色随档位变化。该配色只表示当前值在近 ${WIN} 日区间中的相对位置，不构成买卖判断。</li>
     </ul>
