@@ -80,6 +80,8 @@ html.standalone .install-btn{display:none!important}
 .mcard.hl{border-color:#93c5fd;box-shadow:0 0 0 1px #93c5fd inset}
 .mcard .extra{font-size:10px;color:var(--sub);line-height:1.45;padding:0 0 5px;font-variant-numeric:tabular-nums;white-space:normal;word-break:break-word}
 .mcard .extra b{font-weight:600}
+.mcard .extra .exline{display:block;white-space:nowrap}
+.mcard .extra .exline+.exline{margin-top:1px}
 .prem-hint{display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.45;margin-left:auto;white-space:normal;text-align:right}
 .panel{background:var(--card);border-radius:10px;padding:13px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:12px}
 .subgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -225,14 +227,10 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     <div id="closeOverview">
       <div class="sec">收盘核心指标 <span class="tag hot" id="sec1Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
       <div class="grid" id="g1"></div>
-      <div class="sec">盘面结构与情绪锚 <span class="tag">收盘</span></div>
-      <div class="panel" id="struct1"></div>
     </div>
     <div class="sec">竞价核心指标 <span class="tag hot" id="sec2Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
     <div class="grid" id="g2"></div>
-    <div class="sec">盘面结构与情绪锚 <span class="tag">竞价</span></div>
-    <div class="panel" id="struct2"></div>
-    <div class="sec">趋势 <span class="tag" id="sec1Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg1" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
+    <div class="sec">趋势 <span class="tag hot" id="sec1Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg1" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
     <div class="panel chart-panel" style="margin-bottom:12px">
       <h4>收盘 / 竞价情绪分趋势<span class="tag" style="margin-left:4px">Streamlit 情绪深度分析同口径 · 10 日滚动百分位 · 0–100</span><span class="hint" id="h_sent"></span></h4>
       <div id="ch_sent"></div>
@@ -490,7 +488,18 @@ function renderCards(mode, sfx) {
     let extraHtml = '';
     if (def.k === '全场涨跌比') {
       const up = row[p + '上涨'], dn = row[p + '下跌'];
-      extraHtml = `<div class="extra">上涨 <b class="up">${isNil(up) ? '--' : fmtInt(up)}</b> · 下跌 <b class="dn">${isNil(dn) ? '--' : fmtInt(dn)}</b></div>`;
+      const upDn = `上涨 <b class="up">${isNil(up) ? '--' : fmtInt(up)}</b> · 下跌 <b class="dn">${isNil(dn) ? '--' : fmtInt(dn)}</b>`;
+      let heart = '';
+      if (p === '收盘_') {
+        const cM = row[p + '核心赚钱'], cS = row[p + '核心承接'], yM = row[p + '妖股赚钱'], yS = row[p + '妖股承接'];
+        const fv = v => isNil(v) ? '--' : signedNum(v, 2);
+        heart = `<div class="exline">核心 赚钱 <b class="${signCls(cM)}">${fv(cM)}</b> 承接 <b class="${signCls(cS)}">${fv(cS)}</b></div>` +
+          `<div class="exline">妖股 赚钱 <b class="${signCls(yM)}">${fv(yM)}</b> 承接 <b class="${signCls(yS)}">${fv(yS)}</b></div>`;
+      } else {
+        const core = row[p + '核心溢价'], yg = row[p + '妖股溢价'];
+        heart = `<div class="exline">核心溢价 <b class="${signCls(core)}">${isNil(core) ? '--' : signedNum(core, 2)}</b> · 妖股溢价 <b class="${signCls(yg)}">${isNil(yg) ? '--' : signedNum(yg, 2)}</b></div>`;
+      }
+      extraHtml = `<div class="extra">${heart}<div class="exline">${upDn}</div></div>`;
     }
     const ex = CARD_EXTRAS[def.k];
     if (ex) {
@@ -509,38 +518,6 @@ function renderCards(mode, sfx) {
       </div>
     </div>`;
   }).join('');
-}
-
-/* ===== 盘面结构与情绪锚 ===== */
-function renderStructure(mode, sfx) {
-  const p = mode === 'auction' ? '竞价_' : '收盘_';
-  const row = ROWS[state.cur];
-  const idx = [['上证', p + '上证涨跌幅'], ['深证', p + '深证涨跌幅'], ['创业', p + '创业涨跌幅'], ['科创', p + '科创涨跌幅']];
-  const idxHtml = idx.map(([label, key]) => {
-    const v = row[key];
-    return `<div class="chip"><div class="k">${label}${mode === 'auction' ? '竞价' : '收盘'}涨跌幅</div><div class="v ${signCls(v)}">${isNil(v) ? '--' : signedPct(v, 2)}</div></div>`;
-  }).join('');
-  const heartFields = mode === 'auction'
-    ? [['核心溢价', '核心溢价'], ['妖股溢价', '妖股溢价']]
-    : [['核心赚钱', '核心赚钱'], ['核心承接', '核心承接'], ['妖股赚钱', '妖股赚钱'], ['妖股承接', '妖股承接']];
-  const heartHtml = heartFields.map(([label, k]) => {
-    const v = row[p + k];
-    return `<div class="chip"><div class="k">${label}</div><div class="v ${signCls(v)}">${isNil(v) ? '--' : signedNum(v, 2)}</div></div>`;
-  }).join('');
-  $('#struct' + sfx).innerHTML = `<div class="subgrid">
-    <div class="subbox">
-      <div class="subh">涨跌家数 &amp; 四大指数<span class="hint">单位：家 / %</span></div>
-      <div class="statrow">
-        <div class="stat"><span>上涨家数</span><b>${fmtInt(row[p + '上涨'])}</b></div>
-        <div class="stat"><span>下跌家数</span><b>${fmtInt(row[p + '下跌'])}</b></div>
-      </div>
-      <div class="chips" style="margin-top:8px">${idxHtml}</div>
-    </div>
-    <div class="subbox">
-      <div class="subh">养家心法 · ${mode === 'auction' ? '竞价' : '收盘'}<span class="hint">原表数值（百分点）</span></div>
-      <div class="chips">${heartHtml}</div>
-    </div>
-  </div>`;
 }
 
 /* ===== 趋势图（原生 SVG，v3.8 浅色风） ===== */
@@ -996,8 +973,8 @@ function renderNote() {
     <h4>日期导航</h4>
     <ul>
       <li>顶部下拉按月分组选择交易日；<b>◀ / ▶</b> 逐日切换；“最新”回到最新交易日；键盘 <code>←</code> <code>→</code> 同样可用。</li>
-      <li>切换日期会联动所有标签页（卡片、盘面结构、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
-      <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标 + 盘面结构，再是竞价核心指标 + 盘面结构；趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
+      <li>切换日期会联动所有标签页（卡片、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
+      <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标，再是竞价核心指标；心法指标与涨跌家数直接写在涨跌比卡片环比下方；趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
       <li><b>合并涨跌比折线</b>默认 Y 轴 0–3 放大 0–1 常见的正常区间，可切 0–2 / 0–3 / 0–5 / 全量；超过上限的极致值截顶并在顶部用对应颜色 ▲ 标出，悬浮浮窗仍显示真实值，标题同时给出当前窗口的区间最高值。</li>
       <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日），情绪分图表与下方成交额、涨跌比、涨跌停、前15占比图表共用同一个窗口选择；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
     </ul>
@@ -1036,8 +1013,8 @@ function render() {
   $('#sec1Date').textContent = dt; $('#sec2Date').textContent = dt;
   $('#sec1Trend').textContent = dt;
   syncWinSeg();
-  renderCards('close', '1'); renderStructure('close', '1'); renderCharts('close', '1');
-  renderCards('auction', '2'); renderStructure('auction', '2'); renderCharts('auction', '2');
+  renderCards('close', '1'); renderCharts('close', '1');
+  renderCards('auction', '2'); renderCharts('auction', '2');
   renderCombinedRatio(); renderPremium(); renderSentiment(); renderPct(); renderDetail();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
