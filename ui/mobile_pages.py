@@ -197,21 +197,21 @@ def load_overview(date_str, trend_days=15):
     df = _read_github_sentiment_table()
     part, selected = _slice_sentiment(df, date_str, trend_days)
     if selected is not None:
-        return {"row": selected, "rows": part.to_dict("records")}
+        return {"row": selected, "rows": part.to_dict("records"), "source": "GitHub 情绪总表"}
 
     # GitHub 快照缺失该日期：先看 HF 情绪总表历史版本
     hf_df = _read_hf_sentiment_history()
     part, selected = _slice_sentiment(hf_df, date_str, trend_days)
     if selected is not None:
-        return {"row": selected, "rows": part.to_dict("records")}
+        return {"row": selected, "rows": part.to_dict("records"), "source": "HF 情绪总表历史版本"}
 
     # 仍缺：用 HF raw 即时计算所选日期及趋势窗口
     calc_df = _compute_sentiment_from_hf(date_str, trend_days)
     part, selected = _slice_sentiment(calc_df, date_str, trend_days)
     if selected is not None:
-        return {"row": selected, "rows": part.to_dict("records")}
+        return {"row": selected, "rows": part.to_dict("records"), "source": "HF raw 实时计算"}
     records = part.to_dict("records") if not part.empty else []
-    return {"row": None, "rows": records}
+    return {"row": None, "rows": records, "source": "未取到数据"}
 
 @st.cache_data(ttl=300, show_spinner=False)
 def load_limit(date_str, exclude_st=False):
@@ -361,6 +361,7 @@ def render_overview(date_str):
 
     idx = next((i for i, r in enumerate(rows) if str(r.get("日期")) == date_str), len(rows) - 1)
     prev = rows[idx - 1] if idx > 0 else None
+    st.caption(f"数据源：{data.get('source', 'GitHub 情绪总表')}")
 
     stage = st.segmented_control(
         "阶段", ["收盘", "竞价"], default="收盘", key="mob_ov_stage",
@@ -572,6 +573,7 @@ def render_limit(date_str):
         return
     if data.get("stage_hint"):
         st.info(data["stage_hint"])
+    st.caption("数据源：HuggingFace raw · 收盘/竞价行情与涨跌停")
 
     _grid(_limit_overview_cards(data.get("overview")))
 
@@ -770,7 +772,8 @@ def render_theme(date_str):
     meta = resp.get("meta") or {}
     st.markdown(_mainline_banner(resp), unsafe_allow_html=True)
     st.caption(
-        f"统计日期 {meta.get('as_of')} · 窗口 {window} 个交易日 · 涨停例次 {meta.get('total_limit_rows')} · "
+        f"数据源：HuggingFace raw · 窗口内收盘涨跌停 ｜ 统计日期 {meta.get('as_of')} · "
+        f"窗口 {window} 个交易日 · 涨停例次 {meta.get('total_limit_rows')} · "
         f"去重个股 {meta.get('dedup_stocks')} · 归类覆盖率 {meta.get('coverage')}%"
     )
 
@@ -868,6 +871,7 @@ def render_stock(date_str):
         return
 
     _grid(_stock_summary_cards(m))
+    st.caption(f"数据源：HuggingFace raw · {date_str} 收盘行情")
 
     board = st.segmented_control(
         "榜单", ["成交额", "换手率", "涨幅", "跌幅"], default="成交额",

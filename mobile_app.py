@@ -4,19 +4,15 @@
 启动：streamlit run mobile_app.py
 与桌面端 ui/ui_main.py 相互独立：共用数据层/计算模块，页面按手机单列卡片重新组织。
 """
+import importlib
 import inspect
 from datetime import date, datetime
+from pathlib import Path
 
 import streamlit as st
 
 from tools.data_loader import get_trade_dates
-from ui.mobile_pages import (
-    render_limit,
-    render_more,
-    render_overview,
-    render_stock,
-    render_theme,
-)
+import ui.mobile_pages as mobile_pages
 
 PAGE_OPTIONS = ["总览", "涨停", "题材", "个股", "更多"]
 
@@ -405,6 +401,19 @@ def _normalize_date(picked, trade_dates):
     return prior[-1] if prior else trade_dates[0]
 
 
+def _load_mobile_pages():
+    """Streamlit Cloud 热更新只重跑主脚本时，确保子页面模块也能刷新。"""
+    try:
+        path = Path(mobile_pages.__file__)
+        mtime = path.stat().st_mtime_ns
+        if getattr(mobile_pages, "_loaded_mtime_ns", None) != mtime:
+            importlib.reload(mobile_pages)
+            mobile_pages._loaded_mtime_ns = mtime
+    except Exception:
+        pass
+    return mobile_pages
+
+
 def main():
     st.set_page_config(
         page_title="A股复盘 · 手机版",
@@ -413,6 +422,7 @@ def main():
         initial_sidebar_state="collapsed",
     )
     _inject_css()
+    pages = _load_mobile_pages()
 
     trade_dates = _trade_day_list()
     if not trade_dates:
@@ -480,15 +490,15 @@ def main():
 
     date_str = st.session_state.mob_date.strftime("%Y-%m-%d")
     if page == "总览":
-        render_overview(date_str)
+        pages.render_overview(date_str)
     elif page == "涨停":
-        render_limit(date_str)
+        pages.render_limit(date_str)
     elif page == "题材":
-        render_theme(date_str)
+        pages.render_theme(date_str)
     elif page == "个股":
-        render_stock(date_str)
+        pages.render_stock(date_str)
     else:
-        render_more(date_str)
+        pages.render_more(date_str)
 
 
 if __name__ == "__main__":
