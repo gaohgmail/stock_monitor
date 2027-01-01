@@ -279,14 +279,20 @@ def _prev_value(prev, key):
     return prev.get(key)
 
 
-def _signed_span(diff, digits=1, unit=""):
+def _signed_span(diff, digits=1, unit="", invert=False):
+    """invert=True 用于跌停/极弱等负向指标：增加显绿(坏)、减少显红(好)。"""
     if _is_na(diff):
         return '<span class="flat">—</span>'
     try:
         v = float(diff)
     except Exception:
         return '<span class="flat">—</span>'
-    cls = "up" if v > 0 else "down" if v < 0 else "flat"
+    if v == 0:
+        cls = "flat"
+    elif invert:
+        cls = "down" if v > 0 else "up"
+    else:
+        cls = "up" if v > 0 else "down"
     return f'<span class="{cls}">{v:+.{digits}f}{unit}</span>'
 
 
@@ -395,14 +401,15 @@ def _fund_cards(row, prev, stage):
     return cards
 
 
-def _dual_overview_card(title, v1, v2, d1, d2, sub, pcts, labels):
+def _dual_overview_card(title, v1, v2, d1, d2, sub, pcts, labels, invert_second=False):
     value_html = (
         f'<span class="up">{_num(v1, 0)}</span><span class="m-slash">/</span>'
         f'<span class="down">{_num(v2, 0)}</span>'
     )
     delta_html = (
         f'<span class="m-dt-label">{_e(labels[0])}</span> {_signed_span(d1, 0, "家")}'
-        f'&nbsp;&nbsp;<span class="m-dt-label">{_e(labels[1])}</span> {_signed_span(d2, 0, "家")}'
+        f'&nbsp;&nbsp;<span class="m-dt-label">{_e(labels[1])}</span> '
+        f'{_signed_span(d2, 0, "家", invert=invert_second)}'
     )
     return _ov_card(title, value_html, delta_html, sub, pcts=pcts, pct_labels=labels)
 
@@ -482,7 +489,7 @@ def _breadth_cards(row, prev, stage):
     limit_card = _dual_overview_card(
         "涨停 / 跌停", up_n, down_n, up_d, down_d, "涨停家数 / 跌停家数",
         [row.get(f"{stage}_涨停数百分位"), row.get(f"{stage}_跌停数百分位")],
-        ("涨停", "跌停"),
+        ("涨停", "跌停"), invert_second=True,
     )
 
     strong, weak = row.get(f"{stage}_强力"), row.get(f"{stage}_极弱")
@@ -490,7 +497,7 @@ def _breadth_cards(row, prev, stage):
     strong_card = _dual_overview_card(
         "强势 / 弱势", strong, weak, strong_d, weak_d, "涨跌幅 ≥7% / ≤-7%",
         [row.get(f"{stage}_强力数百分位"), row.get(f"{stage}_极弱数百分位")],
-        ("强势", "弱势"),
+        ("强势", "弱势"), invert_second=True,
     )
     return [ratio_card, limit_card, strong_card, _market_split_card(row, prev, stage)]
 
