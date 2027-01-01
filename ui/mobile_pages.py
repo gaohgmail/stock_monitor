@@ -701,6 +701,19 @@ def render_overview(date_str):
 
 # ==================== 涨停 ====================
 
+def _cap_span(cap):
+    if _is_na(cap):
+        return ""
+    try:
+        v = float(cap)
+    except Exception:
+        return ""
+    if v <= 0:
+        return ""
+    cls = "m-cap-hl" if v > 300 else ""
+    return f'<span class="{cls}">市值 {_num(v, 1)}亿</span>'
+
+
 def _limit_overview_cards(ov):
     ov = ov or {}
     up, down = ov.get("up_count"), ov.get("down_count")
@@ -743,7 +756,7 @@ def _close_stock_cards(df):
         amount = pd.to_numeric(r.get("金额(亿)"), errors="coerce")
         cap = pd.to_numeric(r.get("市值(亿)"), errors="coerce")
         first_t = str(r.get("首次涨停时间") or "—")[:5]
-        cap_html = f'<span>市值 {_num(cap, 1)}亿</span>' if (not _is_na(cap) and float(cap) > 0) else ""
+        cap_html = _cap_span(cap)
         out.append(
             '<div class="m-stock">'
             '<div class="m-stock-top">'
@@ -775,7 +788,7 @@ def _auction_cards(df):
         lock = pd.to_numeric(r.get("封单额(亿)"), errors="coerce")
         amount = pd.to_numeric(r.get("金额(亿)"), errors="coerce")
         cap = pd.to_numeric(r.get("市值(亿)"), errors="coerce")
-        cap_html = f'<span>市值 {_num(cap, 1)}亿</span>' if (not _is_na(cap) and float(cap) > 0) else ""
+        cap_html = _cap_span(cap)
         out.append(
             '<div class="m-stock">'
             '<div class="m-stock-top">'
@@ -803,6 +816,8 @@ def _down_cards(df):
         code = str(r.get("股票代码") or "").replace("sh", "").replace("sz", "")
         days = pd.to_numeric(r.get("连续跌停天数"), errors="coerce")
         tag = f"{_intval(days)}连跌停" if not _is_na(days) and float(days) >= 2 else "跌停"
+        cap = pd.to_numeric(r.get("市值(亿)"), errors="coerce")
+        cap_html = _cap_span(cap)
         out.append(
             '<div class="m-stock">'
             '<div class="m-stock-top">'
@@ -812,7 +827,7 @@ def _down_cards(df):
             '</div>'
             '<div class="m-stock-mid">'
             f'<span class="down">{_pct(pd.to_numeric(r.get("收盘跌幅"), errors="coerce"), 2, signed=True)}</span>'
-            f'<span>市值 {_num(pd.to_numeric(r.get("市值(亿)"), errors="coerce"), 1)}亿</span>'
+            f'{cap_html}'
             '</div>'
             f'<div class="m-reason">{_e(r.get("跌停原因类型") or "—")}</div>'
             '</div>'
@@ -825,6 +840,13 @@ def _sort_limit_df(df, sort_mode):
     if df is None or df.empty:
         return df
     d = df.copy()
+    if "连板高度" in str(sort_mode) and "连续涨停天数" in d.columns:
+        d["_board"] = pd.to_numeric(d["连续涨停天数"], errors="coerce").fillna(0)
+        if "封单额(亿)" in d.columns:
+            d["_tie"] = pd.to_numeric(d["封单额(亿)"], errors="coerce").fillna(-1)
+        else:
+            d["_tie"] = 0
+        return d.sort_values(["_board", "_tie"], ascending=[False, False]).drop(columns=["_board", "_tie"])
     if "市值" in str(sort_mode) and "市值(亿)" in d.columns:
         d["_sort_key"] = pd.to_numeric(d["市值(亿)"], errors="coerce").fillna(-1)
     elif "封单额(亿)" in d.columns:
@@ -884,15 +906,17 @@ def render_limit(date_str):
     ) or "涨停明细"
 
     if tab == "涨停明细":
-        _section("涨停明细", f"共 {len(close_df)} 只 · 默认 3板+，可按封单额/市值排序")
+        _section("涨停明细", f"共 {len(close_df)} 只 · 3板+按连板高度，其余默认按市值")
         flt = st.segmented_control(
             "涨停筛选", ["全部", "首板", "2板", "3板+"], default="3板+",
             key="mob_zt_filter", label_visibility="collapsed",
         ) or "3板+"
+        default_sort = "按连板高度" if flt == "3板+" else "按市值"
+        sort_key_suffix = {"全部": "all", "首板": "first", "2板": "2b", "3板+": "3plus"}.get(flt, "other")
         sort_mode = st.segmented_control(
-            "涨停排序", ["按封单额", "按市值"], default="按封单额",
-            key="mob_zt_sort", label_visibility="collapsed",
-        ) or "按封单额"
+            "涨停排序", ["按连板高度", "按封单额", "按市值"], default=default_sort,
+            key=f"mob_zt_sort_{sort_key_suffix}", label_visibility="collapsed",
+        ) or default_sort
         query = st.text_input(
             "搜索涨停股", placeholder="搜索名称 / 代码", key="mob_zt_search",
             label_visibility="collapsed",
@@ -914,7 +938,8 @@ def render_limit(date_str):
             view = view[name_s.str.contains(re.escape(q), na=False) | code_s.str.contains(re.escape(q), na=False)]
         view = _sort_limit_df(view, sort_mode)
         if not view.empty:
-            st.caption(f"当前筛选：{flt} · {len(view)} 只 · 排序：{sort_mode}↓")
+            sort_desc = "按连板高度↓（同高度按封单额）" if "连板高度" in sort_mode else f"{sort_mode}↓"
+            st.caption(f"当前筛选：{flt} · {len(view)} 只 · 排序：{sort_desc}")
         _paged_stock_list(
             view, _close_stock_cards, f"{date_str}|limit|{flt}|{sort_mode}|{q}",
             "mob_zt", "当前筛选下没有符合条件的涨停股", batch=20,
@@ -937,14 +962,14 @@ def render_limit(date_str):
             )
 
     else:
-        _section("跌停明细", f"共 {len(down_df)} 只 · 按封单额或市值排序")
+        _section("跌停明细", f"共 {len(down_df)} 只 · 默认按市值排序")
         if down_df.empty:
             _empty("暂无跌停数据")
         else:
             sort_mode = st.segmented_control(
-                "跌停排序", ["按封单额", "按市值"], default="按封单额",
+                "跌停排序", ["按封单额", "按市值"], default="按市值",
                 key="mob_zt_down_sort", label_visibility="collapsed",
-            ) or "按封单额"
+            ) or "按市值"
             view = _sort_limit_df(down_df, sort_mode)
             st.caption(f"共 {len(view)} 只 · 排序：{sort_mode}↓")
             _paged_stock_list(

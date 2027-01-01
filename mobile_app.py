@@ -236,6 +236,13 @@ div[data-testid="stHorizontalBlock"] [data-testid="stDateInput"] svg {
   margin: 6px 0 4px;
 }
 .m-reason { font-size: 12px; color: #334155; line-height: 1.5; word-break: break-word; }
+.m-cap-hl {
+  background: #fde68a;
+  color: #92400e !important;
+  font-weight: 700;
+  border-radius: 5px;
+  padding: 1px 4px;
+}
 .m-reason-muted { color: var(--m-faint); margin-top: 2px; font-size: 11px; }
 .m-ladder-head {
   display: flex;
