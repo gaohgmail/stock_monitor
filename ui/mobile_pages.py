@@ -149,7 +149,7 @@ def _read_hf_sentiment_history():
     return pd.DataFrame()
 
 
-def _compute_sentiment_from_hf(date_str, trend_days=15):
+def _compute_sentiment_from_hf(date_str, trend_days=60):
     """HF 兜底二：当 GitHub 快照与 HF 历史表都缺该日期时，用 HF raw 即时计算。"""
     try:
         from modules.analyzer_market_1 import calculate_derivatives, process_single_date
@@ -178,7 +178,7 @@ def _compute_sentiment_from_hf(date_str, trend_days=15):
         return pd.DataFrame()
 
 
-def _slice_sentiment(df, date_str, trend_days=15):
+def _slice_sentiment(df, date_str, trend_days=60):
     if df is None or df.empty or "日期" not in df.columns:
         return pd.DataFrame(), None
     all_dates = sorted(df["日期"].dropna().astype(str).str[:10].unique().tolist())
@@ -191,25 +191,48 @@ def _slice_sentiment(df, date_str, trend_days=15):
     return part, selected
 
 
+def _with_sentiment_dna(part):
+    """与桌面端一致：补滚动百分位（竞价 20 日、收盘 60 日窗口）。"""
+    if part is None or part.empty:
+        return part
+    try:
+        from ui.components.percentile_calculator import calculate_market_dna
+        out = part.copy()
+        out["日期"] = pd.to_datetime(out["日期"], errors="coerce")
+        out = out.sort_values("日期").reset_index(drop=True)
+        out = calculate_market_dna(out, prefix="竞价_", window=20)
+        out = calculate_market_dna(out, prefix="收盘_", window=60)
+        out["日期"] = out["日期"].dt.strftime("%Y-%m-%d")
+        return out
+    except Exception:
+        return part
+
+
 @st.cache_data(ttl=900, show_spinner=False)
-def load_overview(date_str, trend_days=15):
+def load_overview(date_str, trend_days=60):
     """与桌面端同源：GitHub 情绪总表快照；失败/缺日期时用 HF 历史表与 HF raw 兜底。"""
+    def _pack(part, selected, source):
+        part = _with_sentiment_dna(part)
+        recs = part.to_dict("records") if part is not None and not part.empty else []
+        sel = next((r for r in recs if str(r.get("日期")) == date_str), None)
+        return {"row": sel, "rows": recs, "source": source}
+
     df = _read_github_sentiment_table()
     part, selected = _slice_sentiment(df, date_str, trend_days)
     if selected is not None:
-        return {"row": selected, "rows": part.to_dict("records"), "source": "GitHub 情绪总表"}
+        return _pack(part, selected, "GitHub 情绪总表")
 
     # GitHub 快照缺失该日期：先看 HF 情绪总表历史版本
     hf_df = _read_hf_sentiment_history()
     part, selected = _slice_sentiment(hf_df, date_str, trend_days)
     if selected is not None:
-        return {"row": selected, "rows": part.to_dict("records"), "source": "HF 情绪总表历史版本"}
+        return _pack(part, selected, "HF 情绪总表历史版本")
 
     # 仍缺：用 HF raw 即时计算所选日期及趋势窗口
     calc_df = _compute_sentiment_from_hf(date_str, trend_days)
     part, selected = _slice_sentiment(calc_df, date_str, trend_days)
     if selected is not None:
-        return {"row": selected, "rows": part.to_dict("records"), "source": "HF raw 实时计算"}
+        return _pack(part, selected, "HF raw 实时计算")
     records = part.to_dict("records") if not part.empty else []
     return {"row": None, "rows": records, "source": "未取到数据"}
 
@@ -250,65 +273,226 @@ def _row_value(row, key):
     return row.get(key)
 
 
-def _overview_cards(row, prev, stage):
-    cards = []
+def _prev_value(prev, key):
+    if not prev:
+        return None
+    return prev.get(key)
+
+
+def _signed_span(diff, digits=1, unit=""):
+    if _is_na(diff):
+        return '<span class="flat">—</span>'
+    try:
+        v = float(diff)
+    except Exception:
+        return '<span class="flat">—</span>'
+    cls = "up" if v > 0 else "down" if v < 0 else "flat"
+    return f'<span class="{cls}">{v:+.{digits}f}{unit}</span>'
+
+
+def _pct_meta(pct):
+    if _is_na(pct):
+        return None
+    try:
+        v = float(pct)
+    except Exception:
+        return None
+    if v >= 80:
+        return "m-pct-hot", f"{v:.0f}% 强势"
+    if v <= 20:
+        return "m-pct-cold", f"{v:.0f}% 冰点"
+    if v >= 60:
+        return "m-pct-warm", f"{v:.0f}% 偏强"
+    if v <= 40:
+        return "m-pct-cool", f"{v:.0f}% 偏弱"
+    return "m-pct-mid", f"{v:.0f}% 中性"
+
+
+def _single_pct_row(pct):
+    meta = _pct_meta(pct)
+    if not meta:
+        return ""
+    cls, text = meta
+    return (
+        '<div class="m-pct-row"><span class="m-pct-label">滚动水位</span>'
+        f'<span class="m-pct-pill {cls}">{_e(text)}</span></div>'
+    )
+
+
+def _dual_pct_row(pcts, labels):
+    badges = []
+    for i, pct in enumerate(pcts):
+        meta = _pct_meta(pct)
+        if not meta:
+            continue
+        cls, text = meta
+        prefix = labels[i] if i < len(labels) else ""
+        if prefix and text.endswith(prefix):
+            text = text[:-len(prefix)].strip()
+        label_text = f"{prefix} {text}".strip()
+        badges.append(f'<span class="m-pct-pill {cls}">{_e(label_text)}</span>')
+    if not badges:
+        return ""
+    return '<div class="m-dual-pcts">' + "".join(badges) + "</div>"
+
+
+def _ov_card(title, value_html, delta_html="", sub_html="", tone="", pct=None,
+             pcts=None, pct_labels=None, extra_cls=""):
+    pct_html = ""
+    if pct is not None:
+        pct_html = _single_pct_row(pct)
+    elif pcts:
+        pct_html = _dual_pct_row(pcts, pct_labels or ("", ""))
+    sub = f'<div class="m-card-sub">{sub_html}</div>' if sub_html else ""
+    delta = f'<div class="m-delta">{delta_html}</div>' if delta_html else ""
+    return (
+        f'<div class="m-card {extra_cls}">'
+        f'<div class="m-card-title">{_e(title)}</div>'
+        f'<div class="m-card-value {tone}">{value_html}</div>'
+        f'{delta}{sub}{pct_html}'
+        '</div>'
+    )
+
+
+def _ov_wide_card(title, inner_html, sub_html=""):
+    sub = f'<div class="m-card-sub">{sub_html}</div>' if sub_html else ""
+    return (
+        '<div class="m-card m-card-wide">'
+        f'<div class="m-card-title">{_e(title)}</div>'
+        f'{inner_html}{sub}'
+        '</div>'
+    )
+
+
+def _fund_cards(row, prev, stage):
     total = row.get(f"{stage}_总额")
-    total_prev = prev.get(f"{stage}_总额") if prev else None
-    delta_amt = (total - total_prev) if (not _is_na(total) and not _is_na(total_prev)) else None
-    sub_parts = []
-    if stage == "收盘":
-        sub_parts.append(f"沪 {_num(row.get('收盘_上海额'), 0)}亿 · 创 {_num(row.get('收盘_创业额'), 0)}亿")
-    else:
-        sub_parts.append(f"沪 {_num(row.get('竞价_上海额'), 0)}亿 · 创 {_num(row.get('竞价_创业额'), 0)}亿")
-    if delta_amt is not None:
-        pct = (delta_amt / total_prev * 100) if total_prev else None
-        sub_parts.append(f"环比 {_num(delta_amt, 0, '亿', signed=True)}（{_pct(pct, 1, signed=True)}）")
-    cards.append(_card(f"{stage}成交额", _num(total, 1, "亿"), "<br>".join(sub_parts)))
+    total_prev = _prev_value(prev, f"{stage}_总额")
+    diff = total - total_prev if (not _is_na(total) and not _is_na(total_prev)) else None
+    chg_pct = diff / total_prev * 100 if (diff is not None and total_prev not in (None, 0)) else None
+    delta = f"环比 {_signed_span(diff, 1, '亿')}"
+    if chg_pct is not None:
+        delta += f"（{_signed_span(chg_pct, 1, '%')}）"
+    amount_bits = []
+    for label, col in [("沪", f"{stage}_上海额"), ("创", f"{stage}_创业额"), ("科", f"{stage}_科创额")]:
+        v = row.get(col)
+        if not _is_na(v):
+            amount_bits.append(f"{label} {_num(v, 0, '亿')}")
+    cards = [
+        _ov_card(
+            "成交额", _num(total, 1, "亿"), delta,
+            " · ".join(amount_bits), pct=row.get(f"{stage}_成交额百分位"),
+        ),
+    ]
 
-    ratio = row.get(f"{stage}_全场涨跌比")
-    ratio_tone = "up" if (not _is_na(ratio) and float(ratio) >= 1) else "down"
-    cards.append(_card(
-        f"{stage}涨跌比",
-        _num(ratio, 2),
-        f"上涨 {_num(row.get(f'{stage}_上涨'), 0)} · 下跌 {_num(row.get(f'{stage}_下跌'), 0)}",
-        ratio_tone,
-    ))
-
-    up_n = row.get(f"{stage}_涨停")
-    down_n = row.get(f"{stage}_跌停")
-    up_d = row.get(f"{stage}_涨停_diff")
-    down_d = row.get(f"{stage}_跌停_diff")
-    up_tone = "up" if (not _is_na(up_n)) else "flat"
-    cards.append(_card(
-        "涨停 / 跌停",
-        f'<span class="up">{_num(up_n, 0)}</span><span class="m-slash">/</span>'
-        f'<span class="down">{_num(down_n, 0)}</span>',
-        f"较昨日 {_num(up_d, 0, signed=True)} / {_num(down_d, 0, signed=True)}",
-    ))
-
-    strong = row.get(f"{stage}_强力")
-    weak = row.get(f"{stage}_极弱")
-    cards.append(_card(
-        "强势 / 弱势",
-        f'<span class="up">{_num(strong, 0)}</span><span class="m-slash">/</span>'
-        f'<span class="down">{_num(weak, 0)}</span>',
-        "涨跌幅 ≥7% / ≤-7%",
-    ))
-
-    cards.append(_card(
-        f"{stage}前15占比",
-        _pct(row.get(f"{stage}_前15占比"), 1),
-        "成交额 Top15 集中度",
-    ))
-
-    cards.append(_card(
-        f"{stage}上证",
-        _pct(row.get(f"{stage}_上证涨跌幅"), 2, signed=True),
-        f"深证 {_pct(row.get(f'{stage}_深证涨跌幅'), 2, signed=True)} · "
-        f"创业 {_pct(row.get(f'{stage}_创业涨跌幅'), 2, signed=True)}",
-        _tone(row.get(f"{stage}_上证涨跌幅")),
+    top = row.get(f"{stage}_前15占比")
+    top_prev = _prev_value(prev, f"{stage}_前15占比")
+    top_diff = top - top_prev if (not _is_na(top) and not _is_na(top_prev)) else None
+    cards.append(_ov_card(
+        "前15成交占比", _pct(top, 1),
+        f"较昨日 {_signed_span(top_diff, 2, 'pp')}",
+        "成交额 Top15 / 全市场", pct=row.get(f"{stage}_前15占比_pct"),
     ))
     return cards
+
+
+def _dual_overview_card(title, v1, v2, d1, d2, sub, pcts, labels):
+    value_html = (
+        f'<span class="up">{_num(v1, 0)}</span><span class="m-slash">/</span>'
+        f'<span class="down">{_num(v2, 0)}</span>'
+    )
+    delta_html = (
+        f'<span class="m-dt-label">{_e(labels[0])}</span> {_signed_span(d1, 0, "家")}'
+        f'&nbsp;&nbsp;<span class="m-dt-label">{_e(labels[1])}</span> {_signed_span(d2, 0, "家")}'
+    )
+    return _ov_card(title, value_html, delta_html, sub, pcts=pcts, pct_labels=labels)
+
+
+def _market_split_card(row, prev, stage):
+    rows_html = []
+    for label, ratio_key, amount_key, diff_key in [
+        ("上海", "上海涨跌比", "上海额", "上海额_diff"),
+        ("创业", "创业涨跌比", "创业额", "创业额_diff"),
+        ("科创", "科创涨跌比", "科创额", "科创额_diff"),
+    ]:
+        ratio = row.get(f"{stage}_{ratio_key}")
+        ratio_prev = _prev_value(prev, f"{stage}_{ratio_key}")
+        ratio_diff = ratio - ratio_prev if (not _is_na(ratio) and not _is_na(ratio_prev)) else None
+        tone = "up" if (not _is_na(ratio) and float(ratio) >= 1) else "down"
+        amount = row.get(f"{stage}_{amount_key}")
+        amount_diff = _prev_value(prev, f"{stage}_{amount_key}")
+        amount_diff = (amount - amount_diff) if (not _is_na(amount) and not _is_na(amount_diff)) else row.get(f"{stage}_{diff_key}")
+        sub = f"额 {_num(amount, 0, '亿')}"
+        if not _is_na(amount_diff):
+            sub += f" · 较昨 {float(amount_diff):+.0f}亿"
+        rows_html.append(
+            '<div class="m-mini-row">'
+            f'<div class="m-mini-top"><span>{_e(label)}</span>'
+            f'<span><b class="{tone}">{_num(ratio, 2)}</b> '
+            f'<i class="m-mini-delta">{_signed_span(ratio_diff, 2)}</i></span></div>'
+            f'<div class="m-mini-sub">{_e(sub)}</div>'
+            '</div>'
+        )
+    inner = '<div class="m-mini-rows">' + "".join(rows_html) + "</div>"
+    return (
+        '<div class="m-card">'
+        '<div class="m-card-title">分市场涨跌比</div>'
+        f'{inner}'
+        '</div>'
+    )
+
+
+def _index_card_html(row, prev, stage):
+    items = []
+    for label, key in [
+        ("上证", "上证涨跌幅"), ("深证", "深证涨跌幅"),
+        ("创业板", "创业涨跌幅"), ("科创50", "科创涨跌幅"),
+    ]:
+        val = row.get(f"{stage}_{key}")
+        prev_val = _prev_value(prev, f"{stage}_{key}")
+        d = val - prev_val if (not _is_na(val) and not _is_na(prev_val)) else None
+        items.append(
+            '<div class="m-index-item">'
+            f'<span class="lab">{_e(label)}</span>'
+            f'<b class="val {_tone(val)}">{_pct(val, 2, signed=True)}</b>'
+            f'<span class="chg">较昨 {_signed_span(d, 2, "pp")}</span>'
+            '</div>'
+        )
+    inner = '<div class="m-index-grid">' + "".join(items) + "</div>"
+    return _ov_wide_card(
+        f"{stage}指数表现", inner,
+        "指数涨跌幅（%）· 较昨为涨跌幅差（pp）",
+    )
+
+
+def _breadth_cards(row, prev, stage):
+    ratio = row.get(f"{stage}_全场涨跌比")
+    ratio_prev = _prev_value(prev, f"{stage}_全场涨跌比")
+    ratio_diff = ratio - ratio_prev if (not _is_na(ratio) and not _is_na(ratio_prev)) else None
+    ratio_tone = "up" if (not _is_na(ratio) and float(ratio) >= 1) else "down"
+    ratio_card = _ov_card(
+        "全场涨跌比", _num(ratio, 2),
+        f"较昨日 {_signed_span(ratio_diff, 2)}",
+        f"上涨 {_num(row.get(f'{stage}_上涨'), 0)} 家 / 下跌 {_num(row.get(f'{stage}_下跌'), 0)} 家",
+        ratio_tone, pct=row.get(f"{stage}_涨跌比_pct"), extra_cls="m-card-hl",
+    )
+
+    up_n, down_n = row.get(f"{stage}_涨停"), row.get(f"{stage}_跌停")
+    up_d = row.get(f"{stage}_涨停_diff")
+    down_d = row.get(f"{stage}_跌停_diff")
+    limit_card = _dual_overview_card(
+        "涨停 / 跌停", up_n, down_n, up_d, down_d, "涨停家数 / 跌停家数",
+        [row.get(f"{stage}_涨停数百分位"), row.get(f"{stage}_跌停数百分位")],
+        ("涨停", "跌停"),
+    )
+
+    strong, weak = row.get(f"{stage}_强力"), row.get(f"{stage}_极弱")
+    strong_d, weak_d = row.get(f"{stage}_强力_diff"), row.get(f"{stage}_极弱_diff")
+    strong_card = _dual_overview_card(
+        "强势 / 弱势", strong, weak, strong_d, weak_d, "涨跌幅 ≥7% / ≤-7%",
+        [row.get(f"{stage}_强力数百分位"), row.get(f"{stage}_极弱数百分位")],
+        ("强势", "弱势"),
+    )
+    return [ratio_card, limit_card, strong_card, _market_split_card(row, prev, stage)]
 
 
 def _yangjia_html(row, prev, stage):
@@ -320,7 +504,8 @@ def _yangjia_html(row, prev, stage):
                 d = float(val) - float(prev.get(key))
             except Exception:
                 d = None
-        sub = f'<span class="m-kv-delta">{_num(d, 2, "pp", signed=True)}</span>' if d is not None else ""
+        sub = (f'<span class="m-kv-delta {_tone(d)}">{_num(d, 2, "pp", signed=True)}</span>'
+               if d is not None else "")
         return (
             f'<div class="m-kv"><span class="m-kv-label">{_e(label)}</span>'
             f'<span class="m-kv-right"><b class="{_tone(val)}">{_pct(val, 2, signed=True)}</b>{sub}</span></div>'
@@ -350,6 +535,105 @@ def _yangjia_html(row, prev, stage):
     )
 
 
+def _base_chart_figure(fig, height=195, showlegend=False):
+    fig.update_layout(
+        height=height,
+        margin=dict(l=2, r=4, t=10, b=2),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        hovermode="x unified",
+        showlegend=showlegend,
+        legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="left", x=0, font=dict(size=9)),
+        xaxis=dict(type="category", showgrid=False, tickfont=dict(size=9), nticks=6, fixedrange=True),
+        yaxis=dict(gridcolor="#eef2f7", tickfont=dict(size=9), zeroline=False, fixedrange=True),
+        font=dict(size=10, color="#475569"),
+    )
+    return fig
+
+
+def _chart_block(key, title, fig):
+    with st.container(key=f"mob_chart_{key}"):
+        st.markdown(f'<div class="m-chart-title">{_e(title)}</div>', unsafe_allow_html=True)
+        st.plotly_chart(
+            fig, width="stretch",
+            config={"displayModeBar": False, "displaylogo": False, "responsive": True},
+        )
+
+
+def _render_overview_charts(rows, stage):
+    df = pd.DataFrame(rows)
+    if df.empty:
+        _empty("暂无趋势数据")
+        return
+    df["日期"] = df["日期"].astype(str).str[:10]
+    x = [_short_date(d) for d in df["日期"]]
+
+    def series(col):
+        if col not in df.columns:
+            return pd.Series([np.nan] * len(df), dtype="float64")
+        return pd.to_numeric(df[col], errors="coerce")
+
+    amount = series(f"{stage}_总额")
+    ratio = series(f"{stage}_全场涨跌比")
+    up_n = series(f"{stage}_涨停")
+    down_n = series(f"{stage}_跌停")
+    top15 = series(f"{stage}_前15占比")
+
+    if amount.notna().any():
+        fig = go.Figure(go.Bar(
+            x=x, y=amount, marker_color="#2563eb",
+            hovertemplate="%{x}<br>成交额：%{y:.1f}亿<extra></extra>",
+        ))
+        _base_chart_figure(fig)
+        fig.update_yaxes(tickformat=",d")
+        _chart_block("amount", f"{stage}成交额（亿元）", fig)
+
+    if ratio.notna().any():
+        colors = ["#d92020" if (not _is_na(v) and float(v) >= 1) else "#12924a" for v in ratio]
+        fig = go.Figure(go.Bar(
+            x=x, y=ratio, marker_color=colors,
+            hovertemplate="%{x}<br>涨跌比：%{y:.2f}<extra></extra>",
+        ))
+        fig.add_hline(y=1, line_dash="dot", line_color="#94a3b8", line_width=1)
+        _base_chart_figure(fig)
+        _chart_block("ratio", f"{stage}全场涨跌比（红 ≥1 / 绿 <1）", fig)
+
+    if up_n.notna().any() or down_n.notna().any():
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=x, y=up_n, name="涨停", mode="lines",
+            line=dict(color="#d92020", width=2),
+            hovertemplate="涨停：%{y:.0f}家<extra></extra>",
+        ))
+        fig.add_trace(go.Scatter(
+            x=x, y=down_n, name="跌停", mode="lines",
+            line=dict(color="#12924a", width=2),
+            hovertemplate="跌停：%{y:.0f}家<extra></extra>",
+        ))
+        _base_chart_figure(fig, showlegend=True)
+        _chart_block("limit", f"{stage}涨停 / 跌停家数", fig)
+
+    if top15.notna().any() and amount.notna().any():
+        from plotly.subplots import make_subplots
+        fig = make_subplots(specs=[[{"secondary_y": True}]])
+        fig.add_trace(go.Bar(
+            x=x, y=amount, name="成交额",
+            marker_color="#93c5fd", opacity=0.55,
+            hovertemplate="成交额：%{y:.1f}亿<extra></extra>",
+        ), secondary_y=True)
+        fig.add_trace(go.Scatter(
+            x=x, y=top15, name="前15占比", mode="lines",
+            line=dict(color="#7c3aed", width=2.2),
+            hovertemplate="前15占比：%{y:.1f}%<extra></extra>",
+        ), secondary_y=False)
+        _base_chart_figure(fig, height=205, showlegend=True)
+        fig.update_yaxes(gridcolor="#eef2f7", tickfont=dict(size=9), zeroline=False,
+                         fixedrange=True, secondary_y=False)
+        fig.update_yaxes(gridcolor="rgba(0,0,0,0)", tickfont=dict(size=9), zeroline=False,
+                         fixedrange=True, secondary_y=True, tickformat=",d")
+        _chart_block("top15", f"{stage}前15成交占比（%）+ 成交额（亿元·副轴）", fig)
+
+
 def render_overview(date_str):
     with st.spinner("正在加载情绪总表..."):
         data = load_overview(date_str)
@@ -361,54 +645,29 @@ def render_overview(date_str):
 
     idx = next((i for i, r in enumerate(rows) if str(r.get("日期")) == date_str), len(rows) - 1)
     prev = rows[idx - 1] if idx > 0 else None
-    st.caption(f"数据源：{data.get('source', 'GitHub 情绪总表')}")
+    st.caption(f"数据源：{data.get('source', 'GitHub 情绪总表')} · 近 {len(rows)} 个交易日")
 
     stage = st.segmented_control(
         "阶段", ["收盘", "竞价"], default="收盘", key="mob_ov_stage",
         label_visibility="collapsed",
     ) or "收盘"
 
-    _grid(_overview_cards(row, prev, stage))
+    _section("资金面", f"{stage}口径 · 环比=较上一交易日 · 滚动水位：收盘60日 / 竞价20日")
+    _grid(_fund_cards(row, prev, stage))
 
-    _section("养家心法", "赚钱=收盘/昨收 · 承接=收盘/开盘 · 溢价=开盘/昨收；环比为日度差值")
+    _section("市场广度", f"{stage}口径 · 涨跌比、涨跌停、强弱与分市场")
+    _grid(_breadth_cards(row, prev, stage))
+    st.markdown(_index_card_html(row, prev, stage), unsafe_allow_html=True)
+
+    _section(
+        "养家心法",
+        "赚钱=收盘/昨收 · 承接=收盘/开盘 · 溢价=开盘/昨收；环比为日度差值（pp）"
+        if stage == "收盘" else "竞价阶段展示核心/妖股溢价（开盘/昨收）；环比为日度差值（pp）",
+    )
     st.markdown(_yangjia_html(row, prev, stage), unsafe_allow_html=True)
 
-    _section(f"{stage}趋势", f"近 {len(rows)} 个交易日 · 与桌面版同源（GitHub 情绪总表）")
-    metric = st.segmented_control(
-        "趋势指标", ["涨跌比", "成交额"], default="涨跌比", key="mob_ov_trend",
-        label_visibility="collapsed",
-    ) or "涨跌比"
-    col = f"{stage}_全场涨跌比" if metric == "涨跌比" else f"{stage}_总额"
-    trend = pd.DataFrame([
-        {"日期": str(r.get("日期")), "值": r.get(col)}
-        for r in rows if not _is_na(r.get(col))
-    ])
-    if trend.empty:
-        _empty(f"暂无{stage}{metric}趋势数据")
-        return
-
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(
-        x=[_short_date(d) for d in trend["日期"]],
-        y=trend["值"].astype(float),
-        mode="lines+markers",
-        line=dict(color="#2563eb", width=2.4),
-        marker=dict(size=5, color="#2563eb"),
-        hovertemplate=("%{x}<br>" + metric + "：%{y:.2f}<extra></extra>"),
-    ))
-    if metric == "涨跌比":
-        fig.add_hline(y=1, line_dash="dot", line_color="#94a3b8", line_width=1)
-    fig.update_layout(
-        height=220,
-        margin=dict(l=4, r=8, t=8, b=4),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        xaxis=dict(showgrid=False, tickfont=dict(size=10), fixedrange=True),
-        yaxis=dict(gridcolor="#eef2f7", tickfont=dict(size=10), zeroline=False),
-        hovermode="x unified",
-        showlegend=False,
-    )
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    _section(f"{stage}趋势", f"近 {len(rows)} 个交易日 · 图表口径与桌面版一致（GitHub 情绪总表）")
+    _render_overview_charts(rows, stage)
 
 
 # ==================== 涨停 ====================
@@ -437,40 +696,6 @@ def _limit_overview_cards(ov):
         ),
     ]
     return cards
-
-
-def _ladder_html(ladder):
-    if not ladder:
-        return '<div class="m-empty">暂无连板梯队</div>'
-    out = ['<div class="m-ladder">']
-    for level in ladder:
-        stocks = level.get("stocks") or []
-        if not stocks:
-            continue
-        out.append(
-            f'<div class="m-ladder-head"><span class="m-ladder-board">{_e(level.get("label"))}</span>'
-            f'<span>{len(stocks)} 只</span></div>'
-        )
-        for s in stocks:
-            tags = []
-            if s.get("one_word"):
-                tags.append('<span class="m-tag m-tag-red">一字</span>')
-            if s.get("late"):
-                tags.append('<span class="m-tag">尾盘</span>')
-            reason = _e(s.get("reason") or "—")
-            out.append(
-                '<div class="m-ladder-stock">'
-                f'<div class="m-ladder-top"><b>{_e(s.get("name"))}</b>'
-                f'<span>{_e(s.get("code"))}</span></div>'
-                f'<div class="m-stock-mid">'
-                f'<span>封单 {_num(s.get("lock"), 2, "亿")}</span>'
-                f'<span>成交 {_num(s.get("amount"), 2, "亿")}</span>'
-                f'{"".join(tags)}</div>'
-                f'<div class="m-reason">{reason}</div>'
-                '</div>'
-            )
-    out.append("</div>")
-    return "".join(out)
 
 
 def _close_stock_cards(df):
@@ -576,10 +801,6 @@ def render_limit(date_str):
     st.caption("数据源：HuggingFace raw · 收盘/竞价行情与涨跌停")
 
     _grid(_limit_overview_cards(data.get("overview")))
-
-    ladder = data.get("ladder") or []
-    _section("连板梯队", "按板数从高到低分组；仅展示 2 板及以上")
-    st.markdown(_ladder_html(ladder), unsafe_allow_html=True)
 
     close_df = data.get("close")
     if close_df is None:
