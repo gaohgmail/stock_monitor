@@ -227,6 +227,7 @@ div[data-testid="stHorizontalBlock"] [data-testid="stDateInput"] svg {
 .m-tag-red { background: #fee2e2; color: #b91c1c; }
 .m-tag-green { background: #dcfce7; color: #15803d; }
 .m-lock { font-size: 12px; font-weight: 700; color: #b91c1c; white-space: nowrap; }
+.m-lock-down { color: var(--m-down); }
 .m-stock-mid {
   display: flex;
   flex-wrap: wrap;

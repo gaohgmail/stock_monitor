@@ -256,8 +256,16 @@ def load_limit(date_str, exclude_st=False):
             data[key] = df.assign(**{"市值(亿)": caps})
         for key in ["close_down", "auction_down"]:
             df = data.get(key)
-            if df is not None and not df.empty and "市值(亿)" in df.columns:
-                data[key] = df.assign(**{"市值(亿)": pd.to_numeric(df["市值(亿)"], errors="coerce").fillna(0)})
+            if df is None or df.empty:
+                continue
+            updates = {}
+            if "市值(亿)" in df.columns:
+                updates["市值(亿)"] = pd.to_numeric(df["市值(亿)"], errors="coerce").fillna(0)
+            if "封单额(亿)" in df.columns:
+                # 跌停封单是卖一压单，原值为负；手机端展示与排序统一用绝对值
+                updates["封单额(亿)"] = pd.to_numeric(df["封单额(亿)"], errors="coerce").fillna(0).abs()
+            if updates:
+                data[key] = df.assign(**updates)
     except Exception:
         pass
     return data
@@ -823,7 +831,7 @@ def _down_cards(df):
             '<div class="m-stock-top">'
             f'<div><span class="m-name">{_e(name)}</span><span class="m-code">{_e(code)}</span>'
             f'<span class="m-tag m-tag-green">{_e(tag)}</span></div>'
-            f'<div class="m-lock">封单 {_num(pd.to_numeric(r.get("封单额(亿)"), errors="coerce"), 2)}亿</div>'
+            f'<div class="m-lock m-lock-down">封单 {_num(pd.to_numeric(r.get("封单额(亿)"), errors="coerce"), 2)}亿</div>'
             '</div>'
             '<div class="m-stock-mid">'
             f'<span class="down">{_pct(pd.to_numeric(r.get("收盘跌幅"), errors="coerce"), 2, signed=True)}</span>'
@@ -843,14 +851,14 @@ def _sort_limit_df(df, sort_mode):
     if "连板高度" in str(sort_mode) and "连续涨停天数" in d.columns:
         d["_board"] = pd.to_numeric(d["连续涨停天数"], errors="coerce").fillna(0)
         if "封单额(亿)" in d.columns:
-            d["_tie"] = pd.to_numeric(d["封单额(亿)"], errors="coerce").fillna(-1)
+            d["_tie"] = pd.to_numeric(d["封单额(亿)"], errors="coerce").fillna(0).abs()
         else:
             d["_tie"] = 0
         return d.sort_values(["_board", "_tie"], ascending=[False, False]).drop(columns=["_board", "_tie"])
     if "市值" in str(sort_mode) and "市值(亿)" in d.columns:
         d["_sort_key"] = pd.to_numeric(d["市值(亿)"], errors="coerce").fillna(-1)
     elif "封单额(亿)" in d.columns:
-        d["_sort_key"] = pd.to_numeric(d["封单额(亿)"], errors="coerce").fillna(-1)
+        d["_sort_key"] = pd.to_numeric(d["封单额(亿)"], errors="coerce").fillna(0).abs()
     else:
         return d
     return d.sort_values("_sort_key", ascending=False).drop(columns=["_sort_key"])
@@ -971,7 +979,8 @@ def render_limit(date_str):
                 key="mob_zt_down_sort", label_visibility="collapsed",
             ) or "按市值"
             view = _sort_limit_df(down_df, sort_mode)
-            st.caption(f"共 {len(view)} 只 · 排序：{sort_mode}↓")
+            sort_desc = "按封单额绝对值↓" if "封单额" in sort_mode else f"{sort_mode}↓"
+            st.caption(f"共 {len(view)} 只 · 排序：{sort_desc}")
             _paged_stock_list(
                 view, _down_cards, f"{date_str}|down|{sort_mode}",
                 "mob_zt_down", "暂无跌停数据", batch=20,
