@@ -5,6 +5,16 @@ from pathlib import Path
 
 import streamlit as st
 
+# ==================== 0. 手机版后缀入口 ====================
+# 访问 ...streamlit.app/?mobile 时直接进入手机版；不带后缀保持原桌面端不变。
+if "mobile" in st.query_params and str(st.query_params.get("mobile", "1")).lower() not in ("0", "false", "no"):
+    project_root = Path(__file__).parent.parent
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+    from mobile_app import main as _mobile_main
+    _mobile_main()
+    st.stop()
+
 # ==================== 1. 页面配置 ====================
 st.set_page_config(page_title="Quant V3 复盘系统", layout="wide", initial_sidebar_state="auto")
 
