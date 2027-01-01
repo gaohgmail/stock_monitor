@@ -71,6 +71,40 @@ p, li, .stMarkdown { color: var(--m-text); }
   font-size: 14px;
   padding: 0.35rem 0.25rem;
 }
+.st-key-mob_date_bar [data-testid="stHorizontalBlock"] {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+.st-key-mob_date_bar [data-testid="stColumn"] {
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  flex: 1 1 0% !important;
+}
+.st-key-mob_date_bar [data-testid="stColumn"]:nth-child(1),
+.st-key-mob_date_bar [data-testid="stColumn"]:nth-child(3) {
+  flex: 0 0 38px !important;
+  width: 38px !important;
+}
+.st-key-mob_date_bar [data-testid="stColumn"]:nth-child(4) {
+  flex: 0 0 52px !important;
+  width: 52px !important;
+}
+.st-key-mob_date_bar .stButton > button {
+  min-height: 38px !important;
+  padding: 0 0.15rem !important;
+  font-size: 13px !important;
+}
+.st-key-mob_date_bar [data-testid="stDateInput"] input {
+  font-size: 13px !important;
+  padding: 0.3rem 0.2rem !important;
+}
+.st-key-mob_date_bar [data-testid="stDateInput"] svg {
+  display: none !important;
+}
 [data-testid="stTextInput"] input {
   border-radius: 12px;
   font-size: 14px;
@@ -373,31 +407,32 @@ def main():
         idx = max(0, min(len(trade_dates) - 1, idx + step))
         st.session_state.mob_date = trade_dates[idx]
 
-    c1, c2, c3, c4 = st.columns([1, 4.2, 1, 1.5], vertical_alignment="center", gap="small")
-    with c1:
-        st.button("◀", key="mob_prev", width="stretch",
-                  disabled=st.session_state.mob_date <= trade_dates[0],
-                  on_click=_go, args=(-1,))
-    with c2:
-        picked = st.date_input(
-            "日期",
-            value=st.session_state.mob_date,
-            min_value=trade_dates[0],
-            max_value=latest,
-            label_visibility="collapsed",
-            key=f"mob_picker_{st.session_state.mob_date.isoformat()}",
-        )
-        if isinstance(picked, date) and picked != st.session_state.mob_date:
-            st.session_state.mob_date = _normalize_date(picked, trade_dates)
-            st.rerun()
-    with c3:
-        st.button("▶", key="mob_next", width="stretch",
-                  disabled=st.session_state.mob_date >= latest,
-                  on_click=_go, args=(1,))
-    with c4:
-        st.button("最新", key="mob_latest", width="stretch",
-                  disabled=st.session_state.mob_date >= latest,
-                  on_click=lambda: st.session_state.update(mob_date=latest))
+    with st.container(key="mob_date_bar"):
+        c1, c2, c3, c4 = st.columns([1, 4.2, 1, 1.5], vertical_alignment="center", gap="small")
+        with c1:
+            st.button("◀", key="mob_prev", width="stretch",
+                      disabled=st.session_state.mob_date <= trade_dates[0],
+                      on_click=_go, args=(-1,))
+        with c2:
+            picked = st.date_input(
+                "日期",
+                value=st.session_state.mob_date,
+                min_value=trade_dates[0],
+                max_value=latest,
+                label_visibility="collapsed",
+                key=f"mob_picker_{st.session_state.mob_date.isoformat()}",
+            )
+            if isinstance(picked, date) and picked != st.session_state.mob_date:
+                st.session_state.mob_date = _normalize_date(picked, trade_dates)
+                st.rerun()
+        with c3:
+            st.button("▶", key="mob_next", width="stretch",
+                      disabled=st.session_state.mob_date >= latest,
+                      on_click=_go, args=(1,))
+        with c4:
+            st.button("最新", key="mob_latest", width="stretch",
+                      disabled=st.session_state.mob_date >= latest,
+                      on_click=lambda: st.session_state.update(mob_date=latest))
 
     page = st.segmented_control(
         "页面",

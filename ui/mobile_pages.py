@@ -5,7 +5,9 @@
 GitHub 仓库只放代码；页面按手机单列卡片布局，不依赖桌面端宽屏表格。
 """
 import html
+import io
 import re
+import urllib.request
 from collections import Counter
 from datetime import datetime
 
@@ -118,10 +120,23 @@ def load_overview(date_str, trend_days=15):
 
     df = market_service.get_market_sentiment(window)
     if df is None or df.empty:
+        # GitHub 远端兜底：Streamlit 云本地仓库缺少缓存表时也能和 PC 版同源
+        try:
+            url = ("https://raw.githubusercontent.com/gaohgmail/stock_monitor/"
+                   "main/analysis_results/market_daily/daily_sentiment_trend.csv")
+            req = urllib.request.Request(url, headers={"User-Agent": "stock-monitor-mobile/1.0"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                df = pd.read_csv(io.BytesIO(resp.read()), dtype={"日期": str})
+        except Exception:
+            df = pd.DataFrame()
+    if df is None or df.empty:
         return {"row": None, "rows": []}
 
     df = df.copy()
     df["日期"] = df["日期"].astype(str)
+    wanted = {d.strftime("%Y-%m-%d") for d in window}
+    if "日期" in df.columns:
+        df = df[df["日期"].isin(wanted)]
     df = df.sort_values("日期")
     records = df.to_dict("records")
     selected = next((r for r in records if str(r.get("日期")) == date_str), None)
