@@ -4,6 +4,7 @@
 启动：streamlit run mobile_app.py
 与桌面端 ui/ui_main.py 相互独立：共用数据层/计算模块，页面按手机单列卡片重新组织。
 """
+import inspect
 from datetime import date, datetime
 
 import streamlit as st
@@ -103,6 +104,33 @@ p, li, .stMarkdown { color: var(--m-text); }
   padding: 0.3rem 0.2rem !important;
 }
 .st-key-mob_date_bar [data-testid="stDateInput"] svg {
+  display: none !important;
+}
+
+/* 兼容不同 Streamlit 版本的移动端列堆叠：日期条强制单行 */
+div[data-testid="stHorizontalBlock"] {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  flex: 1 1 0% !important;
+}
+div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(1),
+div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3) {
+  flex: 0 0 38px !important;
+  width: 38px !important;
+}
+div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(4) {
+  flex: 0 0 52px !important;
+  width: 52px !important;
+}
+div[data-testid="stHorizontalBlock"] [data-testid="stDateInput"] svg {
   display: none !important;
 }
 [data-testid="stTextInput"] input {
@@ -408,7 +436,13 @@ def main():
         st.session_state.mob_date = trade_dates[idx]
 
     with st.container(key="mob_date_bar"):
-        c1, c2, c3, c4 = st.columns([1, 4.2, 1, 1.5], vertical_alignment="center", gap="small")
+        col_kwargs = dict(vertical_alignment="center", gap="small")
+        try:
+            if "wrap" in inspect.signature(st.columns).parameters:
+                col_kwargs["wrap"] = False
+        except Exception:
+            pass
+        c1, c2, c3, c4 = st.columns([1, 4.2, 1, 1.5], **col_kwargs)
         with c1:
             st.button("◀", key="mob_prev", width="stretch",
                       disabled=st.session_state.mob_date <= trade_dates[0],

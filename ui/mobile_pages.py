@@ -19,6 +19,7 @@ import streamlit as st
 from core.service_layer import market_service
 from modules import subthemes
 from modules.limit_structure import build_limit_data, load_market
+from tools.config import SENTIMENT_TREND_PATH
 from tools.data_loader import get_trade_dates
 from tools.date_utils import ensure_datetime
 
@@ -108,19 +109,15 @@ def _empty(text):
 
 # ==================== 数据加载（缓存） ====================
 
-@st.cache_data(ttl=900, show_spinner=False)
-def load_overview(date_str, trend_days=15):
-    """与桌面端同源：读取 GitHub 仓库内情绪总表（缺失日期再由服务层按需补算）。"""
-    all_dates = get_trade_dates(count=400)
-    window = [d for d in all_dates if d.strftime("%Y-%m-%d") <= date_str][-trend_days:]
-    date_obj = ensure_datetime(datetime.strptime(date_str, "%Y-%m-%d"))
-    if not any(d.strftime("%Y-%m-%d") == date_str for d in window):
-        window.append(date_obj)
-    window = sorted(window, key=lambda d: d.strftime("%Y-%m-%d"))[-trend_days:]
-
-    df = market_service.get_market_sentiment(window)
+def _read_sentiment_table():
+    """读取情绪总表：优先仓库内 GitHub 快照，失败则直接拉 GitHub raw。"""
+    df = pd.DataFrame()
+    try:
+        if SENTIMENT_TREND_PATH.exists() and SENTIMENT_TREND_PATH.stat().st_size > 0:
+            df = pd.read_csv(SENTIMENT_TREND_PATH, dtype={"日期": str})
+    except Exception:
+        df = pd.DataFrame()
     if df is None or df.empty:
-        # GitHub 远端兜底：Streamlit 云本地仓库缺少缓存表时也能和 PC 版同源
         try:
             url = ("https://raw.githubusercontent.com/gaohgmail/stock_monitor/"
                    "main/analysis_results/market_daily/daily_sentiment_trend.csv")
@@ -129,17 +126,42 @@ def load_overview(date_str, trend_days=15):
                 df = pd.read_csv(io.BytesIO(resp.read()), dtype={"日期": str})
         except Exception:
             df = pd.DataFrame()
-    if df is None or df.empty:
+    if df is None:
+        return pd.DataFrame()
+    if "日期" in df.columns:
+        df = df.copy()
+        df["日期"] = df["日期"].astype(str).str[:10]
+    return df
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def load_overview(date_str, trend_days=15):
+    """与桌面端同源：读取 GitHub 仓库内情绪总表。"""
+    df = _read_sentiment_table()
+    if df.empty or "日期" not in df.columns:
         return {"row": None, "rows": []}
 
-    df = df.copy()
-    df["日期"] = df["日期"].astype(str)
-    wanted = {d.strftime("%Y-%m-%d") for d in window}
-    if "日期" in df.columns:
-        df = df[df["日期"].isin(wanted)]
-    df = df.sort_values("日期")
-    records = df.to_dict("records")
+    all_dates = sorted(df["日期"].dropna().unique().tolist())
+    window = [d for d in all_dates if d <= date_str][-trend_days:]
+    if not window:
+        return {"row": None, "rows": []}
+    part = df[df["日期"].isin(window)].copy().sort_values("日期")
+    records = part.to_dict("records")
     selected = next((r for r in records if str(r.get("日期")) == date_str), None)
+
+    # 若 GitHub 快照还没有该日期，再交给 PC 同款服务层按需补算
+    if selected is None:
+        try:
+            dts = [ensure_datetime(datetime.strptime(d, "%Y-%m-%d")) for d in window]
+            extra = market_service.get_market_sentiment(dts)
+            if extra is not None and not extra.empty:
+                extra = extra.copy()
+                extra["日期"] = extra["日期"].astype(str).str[:10]
+                part = extra.sort_values("日期")
+                records = part.to_dict("records")
+                selected = next((r for r in records if str(r.get("日期")) == date_str), None)
+        except Exception:
+            pass
     return {"row": selected, "rows": records}
 
 
