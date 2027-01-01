@@ -392,7 +392,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <div class="statline" id="statline1"></div>
       <div class="grid" id="g1"></div>
       <details class="fold" id="fold1">
-        <summary>指数涨跌 · 上海额 / 创业额 / 科创额（点击展开）</summary>
+        <summary>指数涨跌 · 上海额 / 创业额 / 科创额（含涨跌比，点击展开）</summary>
         <div class="grid" id="g1x"></div>
       </details>
     </div>
@@ -400,7 +400,7 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
     <div class="statline" id="statline2"></div>
     <div class="grid" id="g2"></div>
     <details class="fold" id="fold2">
-      <summary>指数涨跌 · 上海额 / 创业额 / 科创额（点击展开）</summary>
+      <summary>指数涨跌 · 上海额 / 创业额 / 科创额（含涨跌比，点击展开）</summary>
       <div class="grid" id="g2x"></div>
     </details>
     <div class="sec">趋势 <span class="tag hot" id="sec1Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg1" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
@@ -601,9 +601,9 @@ const CARDS = [
   ] }
 ];
 const EXTRA_CARDS = [
-  { k: '上海额', kind: 'money', extraKey: '上证涨跌幅', extraLabel: '上证涨跌' },
-  { k: '创业额', kind: 'money', extraKey: '创业涨跌幅', extraLabel: '创业涨跌' },
-  { k: '科创额', kind: 'money', extraKey: '科创涨跌幅', extraLabel: '科创涨跌' }
+  { k: '上海额', kind: 'money', extraKey: '上证涨跌幅', extraLabel: '上证涨跌', ratioKey: '上海涨跌比', ratioLabel: '上海涨跌比' },
+  { k: '创业额', kind: 'money', extraKey: '创业涨跌幅', extraLabel: '创业涨跌', ratioKey: '创业涨跌比', ratioLabel: '创业涨跌比' },
+  { k: '科创额', kind: 'money', extraKey: '科创涨跌幅', extraLabel: '科创涨跌', ratioKey: '科创涨跌比', ratioLabel: '科创涨跌比' }
 ];
 function cardValue(def, v) {
   if (isNil(v)) return '--';
@@ -640,7 +640,13 @@ function cardExtraHtml(def, p, i, row) {
   }
   if (def.extraKey) {
     const v = row[p + def.extraKey];
-    return `<div class="extra">${def.extraLabel} <b class="${signCls(v)}">${isNil(v) ? '--' : signedPct(v, 2)}</b></div>`;
+    let ratioHtml = '';
+    if (def.ratioKey) {
+      const rv = row[p + def.ratioKey];
+      const rc = isNil(rv) ? '' : (Number(rv) >= 1 ? 'up' : 'dn');
+      ratioHtml = ` · ${def.ratioLabel || '涨跌比'} <b class="${rc}">${isNil(rv) ? '--' : fmtNum(rv)}</b>`;
+    }
+    return `<div class="extra">${def.extraLabel} <b class="${signCls(v)}">${isNil(v) ? '--' : signedPct(v, 2)}</b>${ratioHtml}</div>`;
   }
   return '';
 }
@@ -1452,7 +1458,7 @@ function renderNote() {
     <ul>
       <li>顶部下拉按月分组选择交易日；<b>◀ / ▶</b> 逐日切换；“当前日”回到最新交易日；键盘 <code>←</code> <code>→</code> 同样可用。</li>
       <li>切换日期会联动所有标签页（卡片、涨跌股数汇总行、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
-      <li><b>总览页</b>同屏展示收盘与竞价：收盘核心指标、竞价核心指标下方各有一行涨跌股数（上涨 / 下跌 + 上海 / 创业 / 科创涨跌比）；主卡片为总额、全场涨跌比、涨停/跌停、强势/极弱；上海额 / 创业额 / 科创额三卡片（含上证 / 创业 / 科创涨跌）折叠在“指数涨跌”分组内，默认不展开；原“盘面结构与情绪锚”不再单独显示。趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
+      <li><b>总览页</b>同屏展示收盘与竞价：收盘核心指标、竞价核心指标下方各有一行涨跌股数（上涨 / 下跌 + 上海 / 创业 / 科创涨跌比）；主卡片为总额、全场涨跌比、涨停/跌停、强势/极弱；上海额 / 创业额 / 科创额三卡片（含上证 / 创业 / 科创涨跌及对应上海 / 创业 / 科创涨跌比）折叠在“指数涨跌”分组内，默认不展开；原“盘面结构与情绪锚”不再单独显示。趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
       <li><b>合并涨跌比折线</b>默认 Y 轴 0–3 放大 0–1 常见的正常区间，可切 0–2 / 0–3 / 0–5 / 全量；超过上限的极致值截顶并在顶部用对应颜色 ▲ 标出，悬浮浮窗仍显示真实值，标题同时给出当前窗口的区间最高值。</li>
       <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日），情绪分图表与下方成交额、涨跌比、涨跌停、前15占比图表共用同一个窗口选择；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
     </ul>
