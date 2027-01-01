@@ -78,6 +78,8 @@ html.standalone .install-btn{display:none!important}
 .mcard .pctband.dual .pctlab{font-size:9.5px;gap:3px}
 @media(max-width:640px){.mcard .pctband.dual .pctside{padding:4px 4px 5px}.mcard .pctband.dual .pctlab{font-size:9px}.mcard .pairgrid{gap:3px}}
 .mcard.hl{border-color:#93c5fd;box-shadow:0 0 0 1px #93c5fd inset}
+.mcard .extra{font-size:10px;color:var(--sub);line-height:1.45;padding:0 0 5px;font-variant-numeric:tabular-nums;white-space:normal;word-break:break-word}
+.mcard .extra b{font-weight:600}
 .panel{background:var(--card);border-radius:10px;padding:13px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:12px}
 .subgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .subbox{min-width:0}
@@ -414,6 +416,11 @@ const CARDS = [
   ] },
   { k: '前15占比', kind: 'pct' }
 ];
+const CARD_EXTRAS = {
+  '上海额': { key: '上证涨跌幅', label: '上证涨跌', ratioKey: '上海涨跌比', ratioLabel: '上海涨跌比' },
+  '创业额': { key: '创业涨跌幅', label: '创业涨跌', ratioKey: '创业涨跌比', ratioLabel: '创业涨跌比' },
+  '科创额': { key: '科创涨跌幅', label: '科创涨跌', ratioKey: '科创涨跌比', ratioLabel: '科创涨跌比' }
+};
 function cardValue(def, v) {
   if (isNil(v)) return '--';
   const n = Number(v);
@@ -475,10 +482,18 @@ function renderCards(mode, sfx) {
     const valCls = def.kind === 'ratio' ? (isNil(v) ? '' : (Number(v) >= 1 ? 'up' : 'dn')) : dc;
     const label = def.label || def.k;
     const w = Math.max(0, Math.min(100, pct == null ? 0 : pct));
+    let extraHtml = '';
+    const ex = CARD_EXTRAS[def.k];
+    if (ex) {
+      const ev = row[p + ex.key], rv = row[p + ex.ratioKey];
+      const rc = isNil(rv) ? '' : (Number(rv) >= 1 ? 'up' : 'dn');
+      extraHtml = `<div class="extra">${ex.label} <b class="${signCls(ev)}">${isNil(ev) ? '--' : signedPct(ev, 2)}</b> · ${ex.ratioLabel} <b class="${rc}">${isNil(rv) ? '--' : fmtNum(rv)}</b></div>`;
+    }
     return `<div class="mcard ${def.hl ? 'hl' : ''}">
       <div class="lab">${label}</div>
       <div class="val ${valCls}">${cardValue(def, v)}</div>
       <div class="chg ${dc}">较前日 ${cardDiff(def, d)}${pctChangeHtml(pc)}</div>
+      ${extraHtml}
       <div class="pctband" style="background:${tier.bg};color:${tier.fg}">
         <div class="pctbar"><i style="width:${w}%"></i></div>
         <div class="pctlab"><span>窗口分位 ${pct == null ? '--' : pct.toFixed(0) + '%'}</span><span>${tier.txt}</span></div>
@@ -940,6 +955,7 @@ function renderNote() {
       <li>“窗口分位”= 当前值在最近 ${WIN} 个交易日（含所选交易日）窗口内的百分位（越大越靠区间上沿）；“全样本”= 本页 ${ROWS.length} 日。</li>
       <li><b>卡片环比百分比</b>：括号里的百分比 =（当日值 − 前日值）÷ |前日值| × 100%，与 v3.8 看板“增减幅”同口径；前日为 0 或缺失时不显示百分比，涨跌家数类超过 ±999% 截断显示为 ±999%+。</li>
       <li><b>合并卡片</b>：涨停 / 跌停合并为一张卡片，强势≥7% / 极弱≤-7% 合并为一张卡片；两列分别显示数值、较前日变化（不计算百分比）和各自窗口分位条。</li>
+      <li><b>指数成交额卡片</b>：上海额 / 创业额 / 科创额卡片保持原位置，卡片说明分别补充“上证涨跌 + 上海涨跌比”“创业涨跌 + 创业涨跌比”“科创涨跌 + 科创涨跌比”，涨跌比 ≥1 标红、&lt;1 标绿。</li>
       <li><b>窗口分位冷热配色</b>（同 v3.8）：≥80% 强势（红底）、60–80% 偏强（黄底）、40–60% 中性（灰底）、20–40% 偏弱（蓝底）、≤20% 冰点（绿底）；分位条长度 = 分位数值，颜色随档位变化。该配色只表示当前值在近 ${WIN} 日区间中的相对位置，不构成买卖判断。</li>
     </ul>
     <h4>日期导航</h4>
