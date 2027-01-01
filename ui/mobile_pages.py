@@ -1197,6 +1197,46 @@ def _subs_cards_html(subs, dates=None, window_days=None):
     return "".join(out)
 
 
+def _unclassified_html(uncl):
+    terms = uncl.get("terms") or []
+    if not terms:
+        return '<div class="m-empty">窗口内无未归类涨停原因</div>'
+    cands = uncl.get("candidates") or []
+    out = []
+    if cands:
+        names = "、".join(
+            f'{_e(x.get("term"))}（今日{_intval(x.get("today"))}只 / 窗口{_intval(x.get("window"))}例）'
+            for x in cands[:5]
+        )
+        out.append(
+            '<div class="m-banner m-banner-yellow"><b>候选新题材：</b>'
+            f'{names}'
+            '<div class="m-banner-note">仅提示，不进大类与主线；确认后补代码 SUBS 规则。</div></div>'
+        )
+    else:
+        out.append(
+            '<div class="m-reason m-reason-muted">当前窗口暂无候选新题材；多为单票个别原因或尚未覆盖的新词。</div>'
+        )
+    out.append('<div class="m-card">')
+    for t in terms[:12]:
+        tag = '<span class="m-tag m-tag-red">候选</span>' if t.get("candidate") else ""
+        out.append(
+            '<div class="m-kv">'
+            f'<span class="m-kv-label">{_e(t.get("term"))} {tag}</span>'
+            f'<span class="m-kv-right"><b>今日 {_intval(t.get("today"))} 只</b>'
+            f'<span class="m-kv-delta">窗口 {_intval(t.get("window"))} 例 · 活跃 {_intval(t.get("days"))} 日</span></span>'
+            '</div>'
+        )
+        stocks = t.get("today_stocks") or []
+        if t.get("candidate") and stocks:
+            out.append(
+                f'<div class="m-reason m-reason-muted" style="margin:0 0 4px">'
+                f'今日：{_e("、".join(stocks))}</div>'
+            )
+    out.append('</div>')
+    return "".join(out)
+
+
 def render_theme(date_str):
     eff, fallback = _resolve_theme_date(date_str)
     if fallback:
@@ -1251,6 +1291,18 @@ def render_theme(date_str):
                         prefix=" ", suffix=" 只", cls="m-chip-green"),
             unsafe_allow_html=True,
         )
+
+    uncl = resp.get("unclassified") or {}
+    _section(
+        "未归类 / 候选新题材",
+        "未归入现有小类 · 仅提示，不进大类汇总与主线；单日 ≥5 只，或窗口 ≥2 日且累计 ≥8 例标候选",
+    )
+    st.caption(
+        f"今日未归类 {_intval(uncl.get('today_rows'))} 只（占 {_pct(uncl.get('today_share'), 1)}） · "
+        f"窗口 {_intval(uncl.get('rows'))} 条 · 词条 {_intval(uncl.get('unique_terms'))} 个 · "
+        f"覆盖率 {meta.get('coverage')}%"
+    )
+    st.markdown(_unclassified_html(uncl), unsafe_allow_html=True)
 
     subs = resp.get("subs") or []
     _section(

@@ -13,6 +13,17 @@
 
 数据读取走 tools.utils.safe_read_csv（本地缺失时自动从 HF 公开仓拉取），
 窗口用到的历史涨跌停文件会在首次访问时按需下载并落盘缓存。
+
+新题材与规则维护说明：
+  1. 大类汇总不需要每日人工维护：每天行情更新后，按下方 SUBS 静态规则自动归类，
+     每日只需正常更新行情/涨跌停数据。
+  2. 新题材发现：未命中 SUBS 的涨停原因会进入 analyze()['unclassified'] 未归类榜；
+     单日 ≥ UNCLASS_TODAY_MIN 只，或窗口内活跃 ≥ UNCLASS_DAYS_MIN 日且累计
+     ≥ UNCLASS_WINDOW_MIN 例，标为「候选新题材」，仅提示，不计入大类汇总和主线四条件。
+  3. 确认新题材后：在 SUBS 中新增 (小类, 大类, 正则)；新规则应放在已有泛规则之前，
+     避免被「化工/材料/涨价」「AI应用」等旧规则抢先匹配。新题材优先挂现有大类，
+     确属独立产业线再新增大类；横切标签不参与主线判定时需同时加入 CROSS_BIGS。
+  4. 改完 SUBS 后检查 analyze()['meta']['coverage'] 是否提升、四条件结果是否正常。
 """
 import re
 from collections import Counter
@@ -96,6 +107,11 @@ CROSS_BIGS = {'泛催化', '主题标签'}
 
 # 主线四条件阈值：当日该小类占全场涨停比例不低于 20%
 MAIN_SHARE_MIN = 20.0
+
+# 未归类 / 候选新题材提示阈值（只做提示，不改变分类结果和主线判定）
+UNCLASS_TODAY_MIN = 5     # 单日某未归类词条出现 ≥5 只
+UNCLASS_WINDOW_MIN = 8    # 或窗口内累计 ≥8 例
+UNCLASS_DAYS_MIN = 2      # 且窗口内活跃 ≥2 个交易日
 
 DEFAULT_WINDOW = 10
 
@@ -250,6 +266,75 @@ def analyze(target_date=None, window=DEFAULT_WINDOW, mode='main'):
     hit = [r for r in rows if r['big']]
     classified_rows = len(hit)
 
+    # ---------- 未归类 / 候选新题材 ----------
+    unclassified = {
+        'rows': 0, 'today_rows': 0, 'today_share': 0.0,
+        'unique_terms': 0, 'terms': [], 'candidates': [],
+        'rules': {
+            'today_min': UNCLASS_TODAY_MIN,
+            'window_min': UNCLASS_WINDOW_MIN,
+            'days_min': UNCLASS_DAYS_MIN,
+        },
+    }
+    if mode == 'main':
+        un_rows = [r for r in rows if not r['big']]
+        term_stats = {}
+        for r in un_rows:
+            terms = []
+            for t in SPLIT.split(str(r['reason'] or '')):
+                t = t.strip()
+                if t and t not in terms:
+                    terms.append(t)
+            for t in terms:
+                st = term_stats.setdefault(t, {
+                    'term': t, 'today': 0, 'window': 0,
+                    'days': set(), 'today_stocks': [],
+                })
+                st['window'] += 1
+                st['days'].add(r['date'])
+                if r['date'] == lastd:
+                    st['today'] += 1
+                    if r['name'] not in st['today_stocks']:
+                        st['today_stocks'].append(r['name'])
+        terms_out = []
+        for st in term_stats.values():
+            days = len(st['days'])
+            by_today = st['today'] >= UNCLASS_TODAY_MIN
+            by_persist = days >= UNCLASS_DAYS_MIN and st['window'] >= UNCLASS_WINDOW_MIN
+            candidate = bool(by_today or by_persist)
+            if by_today:
+                flag = f'今日{st["today"]}只≥{UNCLASS_TODAY_MIN}'
+            elif by_persist:
+                flag = f'窗口{st["window"]}例·活跃{days}日'
+            else:
+                flag = ''
+            terms_out.append({
+                'term': st['term'],
+                'today': int(st['today']),
+                'window': int(st['window']),
+                'days': int(days),
+                'candidate': candidate,
+                'flag': flag,
+                'today_stocks': st['today_stocks'][:5],
+            })
+        terms_out.sort(key=lambda x: (
+            not x['candidate'], -x['today'], -x['window'], -x['days'], x['term'],
+        ))
+        today_un_rows = sum(1 for r in un_rows if r['date'] == lastd)
+        unclassified = {
+            'rows': int(len(un_rows)),
+            'today_rows': int(today_un_rows),
+            'today_share': round(today_un_rows / today_total * 100, 1) if today_total else 0.0,
+            'unique_terms': int(len(term_stats)),
+            'terms': terms_out[:50],
+            'candidates': [x for x in terms_out if x['candidate']][:10],
+            'rules': {
+                'today_min': UNCLASS_TODAY_MIN,
+                'window_min': UNCLASS_WINDOW_MIN,
+                'days_min': UNCLASS_DAYS_MIN,
+            },
+        }
+
     # ---------- 大类汇总 ----------
     big_stats = {}
     for r in hit:
@@ -400,6 +485,7 @@ def analyze(target_date=None, window=DEFAULT_WINDOW, mode='main'):
         'cross_bigs': cross_bigs,
         'subs': subs_out,
         'thermometers': thermos,
+        'unclassified': unclassified,
     }
 
 
