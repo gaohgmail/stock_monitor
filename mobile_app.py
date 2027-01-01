@@ -607,12 +607,13 @@ def _mobile_fab_html(trade_dates):
       }
       .mob-fab-label { font-size: 11px; font-weight: 600; color: #64748b; margin: 12px 0 6px; }
       .mob-date-row { display: flex; align-items: center; gap: 8px; }
-      .mob-date-row button {
+      .mob-date-arrows { display: flex; align-items: center; gap: 6px; flex: none; }
+      .mob-date-arrows button {
         width: 38px; height: 38px; border-radius: 10px; border: 1px solid #e2e8f0;
         background: #f8fafc; color: #334155; font-size: 13px; font-weight: 700;
         padding: 0; cursor: pointer; flex: none;
       }
-      .mob-date-row button:disabled { opacity: 0.35; cursor: default; }
+      .mob-date-arrows button:disabled { opacity: 0.35; cursor: default; }
       #mob-fab-date {
         flex: 1; min-width: 0; height: 38px; border: 1px solid #e2e8f0; border-radius: 10px;
         padding: 0 8px; font-size: 14px; font-weight: 600; color: #0f172a;
@@ -668,9 +669,11 @@ def _mobile_fab_html(trade_dates):
       '<button type="button" id="mob-fab-close" aria-label="关闭">×</button></div>' +
       '<div class="mob-fab-label">切换日期</div>' +
       '<div class="mob-date-row">' +
-      '<button type="button" id="mob-fab-prev" aria-label="前一交易日">◀</button>' +
       '<input type="date" id="mob-fab-date" min="' + MIN_DATE + '" max="' + MAX_DATE + '">' +
+      '<div class="mob-date-arrows">' +
+      '<button type="button" id="mob-fab-prev" aria-label="前一交易日">◀</button>' +
       '<button type="button" id="mob-fab-next" aria-label="后一交易日">▶</button>' +
+      '</div>' +
       '</div>' +
       '<div class="mob-date-foot"><span id="mob-fab-date-tip"></span>' +
       '<button type="button" id="mob-fab-latest">最新交易日</button></div>' +
@@ -739,34 +742,35 @@ def _mobile_fab_html(trade_dates):
     return btn ? btn.innerText.trim() : '';
   }
 
-  function applyDate(v) {
-    if (!v) return;
-    const inp = parentDateInput();
-    if (!inp) return;
-    try {
-      const setter = Object.getOwnPropertyDescriptor(
-        doc.defaultView.HTMLInputElement.prototype, 'value'
-      ).set;
-      setter.call(inp, v);
-      inp.dispatchEvent(new p.Event('input', { bubbles: true }));
-      inp.dispatchEvent(new p.Event('change', { bubbles: true }));
-      inp.blur();
-    } catch (e) { return; }
+  function clickParentButton(key) {
+    const btn = doc.querySelector('.st-key-' + key + ' button');
+    if (!btn || btn.disabled) return false;
     closePanel();
+    setTimeout(function () { btn.click(); }, 30);
+    return true;
+  }
+
+  function gotoDate(v) {
+    if (!v) return;
+    const cur = currentDate();
+    if (v === cur) { closePanel(); return; }
+    const page = activePage() || '总览';
+    try {
+      const url = new URL(p.location.href);
+      url.searchParams.set('mob_date', v);
+      url.searchParams.set('mob_page', page);
+      closePanel();
+      const a = doc.createElement('a');
+      a.href = url.toString();
+      a.style.display = 'none';
+      doc.body.appendChild(a);
+      a.click();
+      setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 800);
+    } catch (e) {}
   }
 
   function shiftDate(step) {
-    const cur = currentDate();
-    let idx = DATES.indexOf(cur);
-    if (idx < 0) {
-      let prev = null;
-      for (let i = 0; i < DATES.length; i++) {
-        if (DATES[i] <= cur) prev = i;
-      }
-      idx = prev === null ? 0 : prev;
-    }
-    const ni = idx + step;
-    if (ni >= 0 && ni < DATES.length) applyDate(DATES[ni]);
+    clickParentButton(step < 0 ? 'mob_prev' : 'mob_next');
   }
 
   function goPage(name) {
@@ -791,7 +795,7 @@ def _mobile_fab_html(trade_dates):
     if (prevBtn) prevBtn.disabled = idx <= 0;
     if (nextBtn) nextBtn.disabled = idx < 0 || idx >= DATES.length - 1;
     if (latestBtn) latestBtn.disabled = cur === MAX_DATE;
-    if (tip) tip.textContent = '共 ' + DATES.length + ' 个交易日';
+    if (tip) tip.textContent = '改日期直接跳转 · 共 ' + DATES.length + ' 日';
     const page = activePage();
     panel.querySelectorAll('[data-page]').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-page') === page);
@@ -859,9 +863,9 @@ def _mobile_fab_html(trade_dates):
     backdrop.addEventListener('click', closePanel);
     doc.getElementById('mob-fab-prev').addEventListener('click', function () { shiftDate(-1); });
     doc.getElementById('mob-fab-next').addEventListener('click', function () { shiftDate(1); });
-    doc.getElementById('mob-fab-latest').addEventListener('click', function () { applyDate(MAX_DATE); });
+    doc.getElementById('mob-fab-latest').addEventListener('click', function () { clickParentButton('mob_latest'); });
     doc.getElementById('mob-fab-date').addEventListener('change', function (e) {
-      if (e.target && e.target.value) applyDate(e.target.value);
+      if (e.target && e.target.value) gotoDate(e.target.value);
     });
     panel.querySelectorAll('[data-page]').forEach(function (b) {
       b.addEventListener('click', function () { goPage(b.getAttribute('data-page')); });
@@ -915,6 +919,23 @@ def main():
         st.error("交易日历为空，请检查 metadata/交易日历.csv")
         return
     latest = trade_dates[-1]
+    qp = st.query_params
+    qp_date = qp.get("mob_date")
+    qp_page = qp.get("mob_page")
+    qp_changed = False
+    if qp_date:
+        try:
+            picked_qp = datetime.strptime(str(qp_date)[:10], "%Y-%m-%d").date()
+            st.session_state.mob_date = _normalize_date(picked_qp, trade_dates)
+        except Exception:
+            pass
+        qp_changed = True
+    if qp_page:
+        if qp_page in PAGE_OPTIONS:
+            st.session_state.mob_page = qp_page
+        qp_changed = True
+    if qp_changed:
+        qp.clear()
     if "mob_date" not in st.session_state:
         st.session_state.mob_date = latest
     elif st.session_state.mob_date not in trade_dates:
