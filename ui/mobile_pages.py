@@ -7,6 +7,7 @@ GitHub 仓库只放代码；页面按手机单列卡片布局，不依赖桌面�
 import html
 import io
 import re
+import urllib.parse
 import urllib.request
 from collections import Counter
 from datetime import datetime
@@ -109,61 +110,108 @@ def _empty(text):
 
 # ==================== 数据加载（缓存） ====================
 
-def _read_sentiment_table():
-    """读取情绪总表：优先仓库内 GitHub 快照，失败则直接拉 GitHub raw。"""
-    df = pd.DataFrame()
+def _read_github_sentiment_table():
+    """读取 GitHub 仓库内的情绪总表快照（与桌面端同源）。"""
     try:
         if SENTIMENT_TREND_PATH.exists() and SENTIMENT_TREND_PATH.stat().st_size > 0:
             df = pd.read_csv(SENTIMENT_TREND_PATH, dtype={"日期": str})
+            if df is not None and not df.empty:
+                df = df.copy()
+                df["日期"] = df["日期"].astype(str).str[:10]
+                return df
     except Exception:
-        df = pd.DataFrame()
-    if df is None or df.empty:
-        try:
-            url = ("https://raw.githubusercontent.com/gaohgmail/stock_monitor/"
-                   "main/analysis_results/market_daily/daily_sentiment_trend.csv")
-            req = urllib.request.Request(url, headers={"User-Agent": "stock-monitor-mobile/1.0"})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                df = pd.read_csv(io.BytesIO(resp.read()), dtype={"日期": str})
-        except Exception:
-            df = pd.DataFrame()
-    if df is None:
-        return pd.DataFrame()
-    if "日期" in df.columns:
-        df = df.copy()
+        pass
+    return pd.DataFrame()
+
+
+def _read_hf_sentiment_history():
+    """HF 兜底一：读取 HF 数据仓「情绪总表历史版本」的最新快照。"""
+    try:
+        from tools.hf_sync import HF_DATASET, HF_ENDPOINT, remote_files
+        files = [
+            f for f in remote_files()
+            if f.startswith("情绪总表历史版本/daily_sentiment_trend_") and f.endswith(".csv")
+        ]
+        if not files:
+            return pd.DataFrame()
+        rel = sorted(files)[-1]
+        url = (f"{HF_ENDPOINT}/datasets/{HF_DATASET}/resolve/main/"
+               f"{urllib.parse.quote(rel, safe='/')}")
+        req = urllib.request.Request(url, headers={"User-Agent": "stock-monitor-mobile/1.0"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            df = pd.read_csv(io.BytesIO(resp.read()), dtype={"日期": str})
+        if df is not None and not df.empty and "日期" in df.columns:
+            df = df.copy()
+            df["日期"] = df["日期"].astype(str).str[:10]
+            return df
+    except Exception:
+        pass
+    return pd.DataFrame()
+
+
+def _compute_sentiment_from_hf(date_str, trend_days=15):
+    """HF 兜底二：当 GitHub 快照与 HF 历史表都缺该日期时，用 HF raw 即时计算。"""
+    try:
+        from modules.analyzer_market_1 import calculate_derivatives, process_single_date
+        all_dates = [d.strftime("%Y-%m-%d") for d in get_trade_dates(count=400)]
+        window = [d for d in all_dates if d <= date_str][-trend_days:]
+        if date_str not in window:
+            window.append(date_str)
+        window = sorted(set(window))[-trend_days:]
+        rows = []
+        for d in window:
+            try:
+                row = process_single_date(datetime.strptime(d, "%Y-%m-%d"))
+            except Exception:
+                row = None
+            if row:
+                rows.append(row)
+        if not rows:
+            return pd.DataFrame()
+        df = pd.DataFrame(rows).sort_values("日期", key=lambda x: pd.to_datetime(x))
+        df = calculate_derivatives(df)
+        if "_raw_date" in df.columns:
+            df = df.drop(columns=["_raw_date"])
         df["日期"] = df["日期"].astype(str).str[:10]
-    return df
+        return df.sort_values("日期")
+    except Exception:
+        return pd.DataFrame()
+
+
+def _slice_sentiment(df, date_str, trend_days=15):
+    if df is None or df.empty or "日期" not in df.columns:
+        return pd.DataFrame(), None
+    all_dates = sorted(df["日期"].dropna().astype(str).str[:10].unique().tolist())
+    window = [d for d in all_dates if d <= date_str][-trend_days:]
+    if not window:
+        return pd.DataFrame(), None
+    part = df[df["日期"].astype(str).str[:10].isin(window)].copy().sort_values("日期")
+    records = part.to_dict("records")
+    selected = next((r for r in records if str(r.get("日期")) == date_str), None)
+    return part, selected
 
 
 @st.cache_data(ttl=900, show_spinner=False)
 def load_overview(date_str, trend_days=15):
-    """与桌面端同源：读取 GitHub 仓库内情绪总表。"""
-    df = _read_sentiment_table()
-    if df.empty or "日期" not in df.columns:
-        return {"row": None, "rows": []}
+    """与桌面端同源：GitHub 情绪总表快照；失败/缺日期时用 HF 历史表与 HF raw 兜底。"""
+    df = _read_github_sentiment_table()
+    part, selected = _slice_sentiment(df, date_str, trend_days)
+    if selected is not None:
+        return {"row": selected, "rows": part.to_dict("records")}
 
-    all_dates = sorted(df["日期"].dropna().unique().tolist())
-    window = [d for d in all_dates if d <= date_str][-trend_days:]
-    if not window:
-        return {"row": None, "rows": []}
-    part = df[df["日期"].isin(window)].copy().sort_values("日期")
-    records = part.to_dict("records")
-    selected = next((r for r in records if str(r.get("日期")) == date_str), None)
+    # GitHub 快照缺失该日期：先看 HF 情绪总表历史版本
+    hf_df = _read_hf_sentiment_history()
+    part, selected = _slice_sentiment(hf_df, date_str, trend_days)
+    if selected is not None:
+        return {"row": selected, "rows": part.to_dict("records")}
 
-    # 若 GitHub 快照还没有该日期，再交给 PC 同款服务层按需补算
-    if selected is None:
-        try:
-            dts = [ensure_datetime(datetime.strptime(d, "%Y-%m-%d")) for d in window]
-            extra = market_service.get_market_sentiment(dts)
-            if extra is not None and not extra.empty:
-                extra = extra.copy()
-                extra["日期"] = extra["日期"].astype(str).str[:10]
-                part = extra.sort_values("日期")
-                records = part.to_dict("records")
-                selected = next((r for r in records if str(r.get("日期")) == date_str), None)
-        except Exception:
-            pass
-    return {"row": selected, "rows": records}
-
+    # 仍缺：用 HF raw 即时计算所选日期及趋势窗口
+    calc_df = _compute_sentiment_from_hf(date_str, trend_days)
+    part, selected = _slice_sentiment(calc_df, date_str, trend_days)
+    if selected is not None:
+        return {"row": selected, "rows": part.to_dict("records")}
+    records = part.to_dict("records") if not part.empty else []
+    return {"row": None, "rows": records}
 
 @st.cache_data(ttl=300, show_spinner=False)
 def load_limit(date_str, exclude_st=False):
@@ -879,7 +927,7 @@ def render_more(date_str):
         '<div class="m-info-row"><span>数据仓</span><b>GAOH17/stock-monitor-data</b></div>'
         '<div class="m-info-row"><span>代码仓库</span><b>GitHub（仅代码）</b></div>'
         '<div class="m-info-row"><span>当前日期</span><b>' + _e(date_str) + '</b></div>'
-        '<div class="m-info-note">总览读取 GitHub 情绪总表；涨停/题材/个股按需从 HF raw 行情拉取并在本机缓存；'
+        '<div class="m-info-note">总览读取 GitHub 情绪总表，缺失时用 HF 历史表/HF raw 兜底；涨停/题材/个股按需从 HF raw 行情拉取并在本机缓存；'
         '桌面深度页、涨停峰谷、题材深度分析等低频页面暂通过桌面版进入。</div>'
         '</div>',
         unsafe_allow_html=True,
