@@ -91,8 +91,6 @@ html.standalone .install-btn{display:none!important}
 .mcard.hl{border-color:#93c5fd;box-shadow:0 0 0 1px #93c5fd inset}
 .mcard .extra{font-size:10px;color:var(--sub);line-height:1.45;padding:0 0 5px;font-variant-numeric:tabular-nums;white-space:normal;word-break:break-word}
 .mcard .extra b{font-weight:600}
-.mcard .extra .exline{display:block;white-space:nowrap}
-.mcard .extra .exline+.exline{margin-top:1px}
 .statline{font-size:11px;color:#475569;background:#f8fafc;border:1px solid var(--line);border-radius:7px;padding:6px 9px;margin:-2px 0 8px;line-height:1.65;font-variant-numeric:tabular-nums}
 .statline .sep{color:#cbd5e1;margin:0 5px}
 .statline .sitem{display:inline-block;white-space:nowrap;margin-right:2px}
@@ -125,6 +123,9 @@ details.fold .grid{padding:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .empty{padding:28px 0;text-align:center;color:var(--sub);font-size:12px}
 .legend{display:flex;gap:10px 14px;flex-wrap:wrap;font-size:11px;color:var(--sub);margin-top:6px}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
+.legend.stack{flex-direction:column;align-items:flex-start;gap:3px}
+.legend.stack span{display:block;white-space:nowrap}
+.prem-hint{display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.45;margin-left:auto;white-space:normal;text-align:right}
 .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:8px;border:1px solid #eef0f4}
 table{border-collapse:collapse;width:100%;font-size:12px;min-width:360px}
 th,td{padding:7px 9px;text-align:left;border-bottom:1px solid #eef0f4;white-space:nowrap}
@@ -419,6 +420,10 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
       <div class="panel chart-panel"><h4>竞价 / 收盘涨跌比折线<span class="hint" id="h_ratio12"></span><span class="seg" id="ratioCapSeg" role="group" aria-label="涨跌比图Y轴范围"><button type="button" data-cap="2">0–2</button><button type="button" data-cap="3" class="on">0–3</button><button type="button" data-cap="5">0–5</button><button type="button" data-cap="auto">全量</button></span></h4><div id="ch_ratio12"></div></div>
       <div class="panel chart-panel"><h4>收盘涨跌比趋势（红≥1 · 绿<1）<span class="hint" id="h_ratio1"></span></h4><div id="ch_ratio1"></div></div>
     </div>
+    <div class="panel chart-panel" style="margin-bottom:12px">
+      <h4>竞价核心溢价 / 妖股溢价趋势（%，0轴为分界）<span class="hint" id="h_prem"></span></h4>
+      <div id="ch_prem"></div>
+    </div>
     <div class="row2">
       <div class="panel chart-panel"><h4>竞价 涨停 / 跌停（家）<span class="hint" id="h_lim2"></span></h4><div id="ch_lim2"></div></div>
       <div class="panel chart-panel"><h4>收盘 涨停 / 跌停（家）<span class="hint" id="h_lim1"></span></h4><div id="ch_lim1"></div></div>
@@ -638,7 +643,7 @@ function cardExtraHtml(def, p, i, row) {
   }
   if (def.k === '全场涨跌比') {
     const core = row[p + '核心溢价'], yg = row[p + '妖股溢价'];
-    return `<div class="extra"><div class="exline">核心溢价 <b class="${signCls(core)}">${isNil(core) ? '--' : signedNum(core, 2)}</b></div><div class="exline">妖股溢价 <b class="${signCls(yg)}">${isNil(yg) ? '--' : signedNum(yg, 2)}</b></div></div>`;
+    return `<div class="extra">核心溢价 <b class="${signCls(core)}">${isNil(core) ? '--' : signedNum(core, 2)}</b> · 妖股溢价 <b class="${signCls(yg)}">${isNil(yg) ? '--' : signedNum(yg, 2)}</b></div>`;
   }
   if (def.extraKey) {
     const v = row[p + def.extraKey];
@@ -760,7 +765,7 @@ function fmtTick(v) {
 function fmtTipVal(se, v) {
   if (isNil(v)) return '--';
   const n = Number(v), name = se.name || '';
-  if (name.indexOf('%') >= 0) return n.toFixed(2) + '%';
+  if (name.indexOf('%') >= 0 || name.indexOf('溢价') >= 0) return n.toFixed(2) + '%';
   if (name.indexOf('亿') >= 0) return n.toFixed(2) + '亿';
   if (name.indexOf('涨停') >= 0 || name.indexOf('跌停') >= 0) return fmtInt(n);
   if (name.indexOf('情绪分') >= 0) return n.toFixed(1);
@@ -862,7 +867,7 @@ function drawChart(el, opts) {
     s += `<text x="${X(idx).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}" font-size="9.5" fill="#9ca3af">${String(dates[idx] || '').slice(5)}</text>`;
   });
   let legend = '';
-  if (series.length > 1) legend = '<div class="legend">' + series.map(se => `<span><i style="background:${se.color}"></i>${se.name}</span>`).join('') + '</div>';
+  if (series.length > 1) legend = '<div class="legend' + (opts.legendStack ? ' stack' : '') + '">' + series.map(se => `<span><i style="background:${se.color}"></i>${se.name}</span>`).join('') + '</div>';
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(opts.aria || '趋势图')}">${s}</svg>` + legend;
   /* ===== 图表交互：十字线 + 数据浮窗 + 点击联动日期 ===== */
   el.style.position = 'relative';
@@ -990,6 +995,31 @@ function renderCombinedRatio() {
   };
   if (cap != null) { opts.fixedRange = { lo: 0, hi: cap }; opts.clipHigh = cap; }
   drawChart($('#ch_ratio12'), opts);
+}
+
+function renderPremium() {
+  const i = state.cur, span = state.win === 'all' ? ROWS.length : Math.min(state.win, ROWS.length);
+  const start = Math.max(0, i + 1 - span);
+  const seg = ROWS.slice(start, i + 1), dates = seg.map(r => r['日期']);
+  const last = seg[seg.length - 1];
+  const core = seg.map(r => r['竞价_核心溢价']);
+  const yao = seg.map(r => r['竞价_妖股溢价']);
+  const h = $('#h_prem');
+  if (h) {
+    const sf = v => (Number(v) > 0 ? '+' : '') + Number(v).toFixed(2);
+    h.classList.add('prem-hint');
+    h.innerHTML = `<span>近${seg.length}日 · 核心 最新 ${isNil(last['竞价_核心溢价']) ? '--' : signedNum(last['竞价_核心溢价'], 2)}${statSuffix(core, sf, '%')}</span>` +
+      `<span>妖股 最新 ${isNil(last['竞价_妖股溢价']) ? '--' : signedNum(last['竞价_妖股溢价'], 2)}${statSuffix(yao, sf, '%')}</span>`;
+  }
+  drawChart($('#ch_prem'), {
+    dates, zero: true, legendStack: true,
+    guides: [{ v: 0, c: '#9ca3af', t: '0' }],
+    aria: '竞价核心溢价与妖股溢价趋势',
+    series: [
+      { name: '核心溢价', type: 'line', color: '#1f77b4', values: core, fullValues: ROWS.map(r => r['竞价_核心溢价']) },
+      { name: '妖股溢价', type: 'line', color: '#ff7f0e', values: yao, fullValues: ROWS.map(r => r['竞价_妖股溢价']) }
+    ]
+  });
 }
 
 /* ===== 情绪分（Streamlit 情绪深度分析同口径） ===== */
@@ -1452,7 +1482,8 @@ function renderNote() {
       <li><b>反向指标</b>（跌停、极弱）：数值/分位越高越弱，颜色与档位词反向处理——环比增加显示绿、减少显示红；窗口分位高分位=冰点（绿）、低分位=强势（红）。其余指标仍为增加红、减少绿。</li>
       <li>红涨绿跌：涨跌幅、溢价、diff 等按正负着色；<b>全场涨跌比</b>卡片主值 &lt;1 标绿、≥1 标红；卡片“较前日”里的<b>百分比</b>按自身正负着色（正红负绿）；环比数值仅表示较前日增加（红）或减少（绿），不代表好坏。</li>
       <li>“窗口分位”= 当前值在最近 ${WIN} 个交易日（含所选交易日）窗口内的百分位（越大越靠区间上沿）；“全样本”= 本页 ${ROWS.length} 日。</li>
-      <li><b>卡片较前日</b>：只显示绝对增减（金额 / 家数 / 涨跌比 / 百分点），不再显示后计算的环比百分比；总额卡片空行补充“前15占比（%）+ 较前日百分点”，全场涨跌比卡片空行分两行补充“核心溢价 / 妖股溢价”（核心一行、妖股一行，避免挤压）。</li>
+      <li><b>卡片较前日</b>：只显示绝对增减（金额 / 家数 / 涨跌比 / 百分点），不再显示后计算的环比百分比；总额卡片空行补充“前15占比（%）+ 较前日百分点”，全场涨跌比卡片空行补充“核心溢价 / 妖股溢价”。</li>
+      <li><b>竞价核心 / 妖股溢价趋势图</b>：只画竞价端核心溢价、妖股溢价两条折线，共用同一百分比轴并以 0 轴为分界；图例中妖股与核心各占一行，不挤在一起；不画收盘溢价。</li>
       <li><b>合并卡片</b>：涨停 / 跌停合并为一张卡片，强势≥7% / 极弱≤-7% 合并为一张卡片；两列分别显示数值、较前日变化（不计算百分比）和各自窗口分位条。</li>
       <li><b>窗口分位冷热配色</b>（同 v3.8）：≥80% 强势（红底）、60–80% 偏强（黄底）、40–60% 中性（灰底）、20–40% 偏弱（蓝底）、≤20% 冰点（绿底）；分位条长度 = 分位数值，颜色随档位变化。该配色只表示当前值在近 ${WIN} 日区间中的相对位置，不构成买卖判断。</li>
     </ul>
@@ -1503,7 +1534,7 @@ function render() {
   syncWinSeg();
   renderCards('close', '1'); renderCharts('close', '1');
   renderCards('auction', '2'); renderCharts('auction', '2');
-  renderCombinedRatio(); renderSentiment(); renderPct(); renderDetail();
+  renderCombinedRatio(); renderPremium(); renderSentiment(); renderPct(); renderDetail();
   renderAuctionDetail();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
@@ -1567,7 +1598,7 @@ function bind() {
   $$('.chartWin').forEach(seg => seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const w = b.dataset.win; state.win = w === 'all' ? 'all' : Number(w);
-    syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2'); renderCombinedRatio(); renderSentiment();
+    syncWinSeg(); renderCharts('close', '1'); renderCharts('auction', '2'); renderCombinedRatio(); renderPremium(); renderSentiment();
   }));
   $('#ratioCapSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.ratioCap = b.dataset.cap === 'auto' ? 'auto' : Number(b.dataset.cap); renderCombinedRatio(); });
   $('#pctMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.pctMode = b.dataset.mode; renderPct(); updateBanner(); });
