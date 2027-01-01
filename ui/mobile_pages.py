@@ -1327,48 +1327,156 @@ def render_theme(date_str):
 # ==================== 个股 ====================
 
 def _stock_summary_cards(df):
-    total = float(df["金额"].sum(skipna=True) / 1e8) if "金额" in df.columns else 0.0
-    chg = pd.to_numeric(df["涨跌幅"], errors="coerce") if "涨跌幅" in df.columns else pd.Series(dtype=float)
+    total = float(pd.to_numeric(df.get("金额"), errors="coerce").sum(skipna=True) / 1e8) if "金额" in df.columns else 0.0
+    chg = pd.to_numeric(df.get("涨跌幅"), errors="coerce") if "涨跌幅" in df.columns else pd.Series(dtype=float)
     up = int((chg > 0).sum())
     down = int((chg < 0).sum())
+    flat = int((chg == 0).sum())
     ratio = (up / down) if down > 0 else None
     med = float(chg.median()) if not chg.dropna().empty else None
+    valid = int(chg.notna().sum())
+    up_share = round(up / valid * 100, 1) if valid else None
+    top15_col = "金额"
+    if top15_col in df.columns:
+        top15_amt = float(pd.to_numeric(df[top15_col], errors="coerce").nlargest(15).sum() / 1e8)
+    else:
+        top15_amt = 0.0
+    top15_share = round(top15_amt / total * 100, 1) if total > 0 else None
     cards = [
-        _card("全市场成交额", _num(total, 0, "亿"), f"样本 {len(df)} 只"),
-        _card("上涨 / 下跌", f'<span class="up">{up}</span><span class="m-slash">/</span>'
-                             f'<span class="down">{down}</span>',
-              f"涨跌比 {_num(ratio, 2)}"),
-        _card("涨跌幅中位数", _pct(med, 2, signed=True), "全部个股（含 ST）", _tone(med)),
+        _card("全市场成交额", _num(total, 0, "亿"), f"样本 {len(df)} 只 · 含 ST"),
+        _card(
+            "上涨 / 下跌",
+            f'<span class="up">{up}</span><span class="m-slash">/</span>'
+            f'<span class="down">{down}</span>',
+            f"涨跌比 {_num(ratio, 2)} · 平盘 {flat}",
+        ),
+        _card(
+            "涨跌幅中位数", _pct(med, 2, signed=True),
+            f"上涨占比 {_pct(up_share, 1)}", _tone(med),
+        ),
+        _card(
+            "前15成交占比", _pct(top15_share, 1),
+            f"Top15 {_num(top15_amt, 1)}亿 / 全市场 {_num(total, 0)}亿",
+        ),
     ]
     return cards
 
 
-def _stock_detail_html(r):
-    def item(label, val, tone=""):
-        return (
-            f'<div class="m-detail-item"><span>{_e(label)}</span>'
-            f'<b class="{tone}">{val}</b></div>'
-        )
-    chg = pd.to_numeric(pd.Series([r.get("涨跌幅")]), errors="coerce").iloc[0]
-    items = [
-        item("收盘价", _num(pd.to_numeric(r.get("价格"), errors="coerce"), 2)),
-        item("涨跌幅", _pct(chg, 2, signed=True), _tone(chg)),
-        item("成交额", _num(pd.to_numeric(r.get("金额"), errors="coerce") / 1e8, 2, "亿")),
-        item("换手率", _num(pd.to_numeric(r.get("换手率"), errors="coerce"), 2, "%")),
-        item("量比", _num(pd.to_numeric(r.get("量比"), errors="coerce"), 2)),
-        item("振幅", _num(pd.to_numeric(r.get("振幅"), errors="coerce"), 2, "%")),
-        item("总市值", _num(pd.to_numeric(r.get("总市值"), errors="coerce"), 1, "亿")),
-        item("流通市值", _num(pd.to_numeric(r.get("流通市值"), errors="coerce"), 1, "亿")),
-        item("最高 / 最低", f'{_num(pd.to_numeric(r.get("最高价"), errors="coerce"), 2)} / '
-                            f'{_num(pd.to_numeric(r.get("最低价"), errors="coerce"), 2)}'),
-        item("开盘 / 昨收", f'{_num(pd.to_numeric(r.get("开盘价"), errors="coerce"), 2)} / '
-                            f'{_num(pd.to_numeric(r.get("昨收盘"), errors="coerce"), 2)}'),
+def _stock_distribution_html(df):
+    chg = pd.to_numeric(df.get("涨跌幅"), errors="coerce").dropna() if "涨跌幅" in df.columns else pd.Series(dtype=float)
+    if chg.empty:
+        return '<div class="m-empty">暂无涨跌分布数据</div>'
+    total = int(len(chg))
+    buckets = [
+        ("跌超5%", int((chg < -5).sum()), "down-hot"),
+        ("跌0~5%", int(((chg < 0) & (chg >= -5)).sum()), "down-soft"),
+        ("平盘", int((chg == 0).sum()), "flat"),
+        ("涨0~5%", int(((chg > 0) & (chg <= 5)).sum()), "up-soft"),
+        ("涨超5%", int((chg > 5).sum()), "up-hot"),
     ]
-    code = str(r.get("股票代码") or "")
-    return (
-        f'<div class="m-code-line">代码：{_e(code)}</div>'
-        f'<div class="m-detail-grid">{"".join(items)}</div>'
+    segs = "".join(
+        f'<div class="m-dist-seg {cls}" style="width:{n / total * 100:.2f}%"></div>'
+        for _, n, cls in buckets if n > 0
     )
+    legend = "".join(
+        f'<span><i class="m-dist-dot {cls}"></i>{_e(label)} <b>{n}</b></span>'
+        for label, n, cls in buckets
+    )
+    return (
+        '<div class="m-card">'
+        '<div class="m-card-title">涨跌分布</div>'
+        f'<div class="m-dist-bar">{segs}</div>'
+        f'<div class="m-dist-legend">{legend}</div>'
+        '<div class="m-card-sub">全部个股（含 ST）· 按涨跌幅分档；榜单可切换排除 ST</div>'
+        '</div>'
+    )
+
+
+_STOCK_BOARDS = {
+    "成交额": ("金额", False, "成交额榜"),
+    "换手率": ("换手率", False, "换手率榜"),
+    "涨幅": ("涨跌幅", False, "涨幅榜"),
+    "跌幅": ("涨跌幅", True, "跌幅榜"),
+    "振幅": ("振幅", False, "振幅榜"),
+    "市值": ("总市值", False, "市值榜"),
+}
+
+
+def _stock_board_view(df, board):
+    col, ascending, title = _STOCK_BOARDS.get(board, _STOCK_BOARDS["成交额"])
+    d = df.copy()
+    if col not in d.columns:
+        return d.iloc[0:0].assign(_rank=pd.Series(dtype=int)), title
+    vals = pd.to_numeric(d[col], errors="coerce")
+    mask = vals.notna()
+    if col in ("金额", "换手率", "振幅", "总市值"):
+        mask &= vals > 0
+    d = d[mask].copy()
+    d["_sort_val"] = vals[mask]
+    d = d.sort_values("_sort_val", ascending=ascending, kind="mergesort")
+    d["_rank"] = range(1, len(d) + 1)
+    return d, title
+
+
+def _stock_cards(df, board):
+    if df is None or df.empty:
+        return '<div class="m-empty">没有符合条件的个股</div>'
+    out = ['<div class="m-list">']
+    for _, r in df.iterrows():
+        rank = _intval(r.get("_rank"))
+        name = re.sub(r"\s+", "", str(r.get("股票简称") or ""))
+        raw_code = str(r.get("股票代码") or "")
+        code = re.sub(r"^(sh|sz|bj)", "", raw_code, flags=re.I) or raw_code
+        chg = pd.to_numeric(r.get("涨跌幅"), errors="coerce")
+        price = pd.to_numeric(r.get("价格"), errors="coerce")
+        amt = pd.to_numeric(r.get("金额"), errors="coerce") / 1e8
+        turn = pd.to_numeric(r.get("换手率"), errors="coerce")
+        vol = pd.to_numeric(r.get("量比"), errors="coerce")
+        amp = pd.to_numeric(r.get("振幅"), errors="coerce")
+        cap = pd.to_numeric(r.get("总市值"), errors="coerce")
+        high = pd.to_numeric(r.get("最高价"), errors="coerce")
+        low = pd.to_numeric(r.get("最低价"), errors="coerce")
+        open_p = pd.to_numeric(r.get("开盘价"), errors="coerce")
+        prev = pd.to_numeric(r.get("昨收盘"), errors="coerce")
+        tone = _tone(chg)
+        cap_html = _cap_span(cap)
+        if board == "成交额":
+            primary = f'<span class="m-lock">{_num(amt, 2)}亿</span>'
+            mids = [f'<span class="{tone}">{_pct(chg, 2, signed=True)}</span>',
+                    f'<span>换手 {_num(turn, 2)}%</span>', f'<span>量比 {_num(vol, 2)}</span>',
+                    f'<span>振幅 {_num(amp, 2)}%</span>', cap_html]
+        elif board == "换手率":
+            primary = f'<span class="m-lock">{_num(turn, 2)}%</span>'
+            mids = [f'<span class="{tone}">{_pct(chg, 2, signed=True)}</span>',
+                    f'<span>成交 {_num(amt, 2)}亿</span>', f'<span>量比 {_num(vol, 2)}</span>',
+                    f'<span>振幅 {_num(amp, 2)}%</span>', cap_html]
+        elif board in ("涨幅", "跌幅"):
+            primary = f'<span class="m-lock {tone}">{_pct(chg, 2, signed=True)}</span>'
+            mids = [f'<span>成交 {_num(amt, 2)}亿</span>', f'<span>换手 {_num(turn, 2)}%</span>',
+                    f'<span>量比 {_num(vol, 2)}</span>', f'<span>振幅 {_num(amp, 2)}%</span>', cap_html]
+        elif board == "振幅":
+            primary = f'<span class="m-lock">{_num(amp, 2)}%</span>'
+            mids = [f'<span class="{tone}">{_pct(chg, 2, signed=True)}</span>',
+                    f'<span>成交 {_num(amt, 2)}亿</span>', f'<span>换手 {_num(turn, 2)}%</span>',
+                    f'<span>量比 {_num(vol, 2)}</span>', cap_html]
+        else:
+            primary = cap_html or f'<span class="m-lock">—</span>'
+            mids = [f'<span class="{tone}">{_pct(chg, 2, signed=True)}</span>',
+                    f'<span>成交 {_num(amt, 2)}亿</span>', f'<span>换手 {_num(turn, 2)}%</span>',
+                    f'<span>量比 {_num(vol, 2)}</span>', f'<span>振幅 {_num(amp, 2)}%</span>']
+        out.append(
+            '<div class="m-stock">'
+            '<div class="m-stock-top">'
+            f'<div><span class="m-name">{rank}. {_e(name)}</span><span class="m-code">{_e(code)}</span></div>'
+            f'<div>{primary}</div>'
+            '</div>'
+            f'<div class="m-stock-mid">{"".join(mids)}</div>'
+            f'<div class="m-stock-detail">收 {_num(price, 2)} · 开 {_num(open_p, 2)} · '
+            f'高 {_num(high, 2)} · 低 {_num(low, 2)} · 昨收 {_num(prev, 2)}</div>'
+            '</div>'
+        )
+    out.append("</div>")
+    return "".join(out)
 
 
 def render_stock(date_str):
@@ -1378,18 +1486,21 @@ def render_stock(date_str):
         _empty(f"{date_str} 暂无收盘行情数据")
         return
 
-    _grid(_stock_summary_cards(m))
     st.caption(f"数据源：HuggingFace raw · {date_str} 收盘行情")
+    _section("市场概况", "全市场收盘行情 · 涨跌、量能与集中度")
+    _grid(_stock_summary_cards(m))
+    st.markdown(_stock_distribution_html(m), unsafe_allow_html=True)
 
+    _section("个股榜单", "排序后可按名称/代码搜索，点击底部显示更多")
     board = st.segmented_control(
-        "榜单", ["成交额", "换手率", "涨幅", "跌幅"], default="成交额",
-        key="mob_stock_board", label_visibility="collapsed",
+        "榜单", ["成交额", "换手率", "涨幅", "跌幅", "振幅", "市值"],
+        default="成交额", key="mob_stock_board", label_visibility="collapsed",
     ) or "成交额"
-    exclude_st = st.toggle("排除 ST", value=True, key="mob_stock_ex_st")
     q = st.text_input(
         "搜索个股", placeholder="搜索名称 / 代码", key="mob_stock_search",
         label_visibility="collapsed",
     )
+    exclude_st = st.toggle("排除 ST", value=True, key="mob_stock_ex_st")
 
     df = m.copy()
     if exclude_st and "股票简称" in df.columns:
@@ -1400,32 +1511,23 @@ def render_stock(date_str):
         code_s = df.get("股票代码", pd.Series("", index=df.index)).astype(str).str.lower()
         df = df[name_s.str.contains(re.escape(qq), na=False) | code_s.str.contains(re.escape(qq), na=False)]
 
-    if board == "成交额":
-        view = df[df["金额"].fillna(0) > 0].nlargest(15, "金额")
-        title = "成交额 Top15"
-    elif board == "换手率":
-        view = df[df["换手率"].fillna(0) > 0].nlargest(10, "换手率")
-        title = "换手率 Top10"
-    elif board == "涨幅":
-        view = df[df["涨跌幅"].notna()].nlargest(15, "涨跌幅")
-        title = "涨幅 Top15"
+    view, title = _stock_board_view(df, board)
+    total_amt = float(pd.to_numeric(m.get("金额"), errors="coerce").sum(skipna=True) / 1e8) if "金额" in m.columns else 0.0
+    if q and str(q).strip():
+        sub = f"{date_str} 收盘 · 搜索命中 {len(view)} 只"
     else:
-        view = df[df["涨跌幅"].notna()].nsmallest(15, "涨跌幅")
-        title = "跌幅 Top15"
-
-    _section(title, f"{date_str} 收盘 · 共 {len(view)} 只 · 点击个股展开详情")
+        top_amt = float(pd.to_numeric(view.head(15).get("金额"), errors="coerce").sum() / 1e8) if (not view.empty and "金额" in view.columns) else 0.0
+        share = f" · 前15成交额 {_num(top_amt, 1)}亿（占全市场 {_pct(top_amt / total_amt * 100 if total_amt > 0 else None, 1)}）"
+        sub = f"{date_str} 收盘 · 共 {len(view)} 只{share}"
+    _section(title, sub)
     if view.empty:
         _empty("没有符合条件的个股")
         return
-
-    for i, (_, r) in enumerate(view.iterrows(), start=1):
-        name = re.sub(r"\s+", "", str(r.get("股票简称") or ""))
-        code = str(r.get("股票代码") or "")
-        chg = pd.to_numeric(pd.Series([r.get("涨跌幅")]), errors="coerce").iloc[0]
-        amt = pd.to_numeric(pd.Series([r.get("金额")]), errors="coerce").iloc[0] / 1e8
-        label = f"{i}. {name}　{_pct(chg, 2, signed=True)}　{_num(amt, 2)}亿"
-        with st.expander(label, expanded=False):
-            st.markdown(_stock_detail_html(r), unsafe_allow_html=True)
+    sig = f"{date_str}|stock|{board}|{'st' if exclude_st else 'all'}|{str(q or '').strip()}"
+    _paged_stock_list(
+        view, lambda d: _stock_cards(d, board), sig,
+        "mob_stock_list", "没有符合条件的个股", batch=15,
+    )
 
 
 # ==================== 更多 ====================

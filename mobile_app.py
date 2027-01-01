@@ -399,6 +399,20 @@ div[data-testid="stHorizontalBlock"] [data-testid="stDateInput"] svg {
   flex-direction: column;
   gap: 2px;
 }
+.m-stock-detail { font-size: 11px; color: var(--m-faint); margin-top: 2px; line-height: 1.5; word-break: break-word; }
+.m-dist-bar {
+  display: flex; height: 10px; border-radius: 999px; overflow: hidden;
+  background: #f1f5f9; margin: 8px 0 7px;
+}
+.m-dist-seg { min-width: 1px; }
+.m-dist-seg.up-hot, .m-dist-dot.up-hot { background: #dc2626; }
+.m-dist-seg.up-soft, .m-dist-dot.up-soft { background: #fca5a5; }
+.m-dist-seg.flat, .m-dist-dot.flat { background: #cbd5e1; }
+.m-dist-seg.down-soft, .m-dist-dot.down-soft { background: #86efac; }
+.m-dist-seg.down-hot, .m-dist-dot.down-hot { background: #16a34a; }
+.m-dist-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 10px; color: var(--m-muted); }
+.m-dist-legend b { color: var(--m-text); font-weight: 700; }
+.m-dist-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 3px; vertical-align: 1px; }
 .m-detail-item span { font-size: 10px; color: var(--m-faint); }
 .m-detail-item b { font-size: 13px; color: #1e293b; }
 .m-code-line { font-size: 11px; color: var(--m-faint); margin-bottom: 6px; }
