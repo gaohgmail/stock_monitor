@@ -1002,20 +1002,105 @@ def _resolve_theme_date(date_str):
         return date_str, False
 
 
+def _today_info(s):
+    stocks = s.get("today_stocks") or []
+    two_plus = sum(1 for x in stocks if _intval(x.get("lbc")) >= 2)
+    max_board = _intval(s.get("today_max_board"))
+    if max_board <= 0:
+        max_board = max([_intval(x.get("lbc")) for x in stocks] or [0])
+    return int(s.get("today") or 0), float(s.get("today_share") or 0), two_plus, max_board
+
+
+def _today_top_subs(resp, top_n=5):
+    subs = resp.get("subs") or []
+    items = [s for s in subs if _intval(s.get("today")) > 0]
+    items.sort(key=lambda x: (-_intval(x.get("today")), -float(x.get("today_share") or 0), str(x.get("sub") or "")))
+    return items[:top_n]
+
+
 def _mainline_banner(resp):
     meta = resp.get("meta") or {}
     mainline = meta.get("mainline") or []
+    window = meta.get("window")
     if mainline:
         names = "、".join(mainline)
         return (
-            '<div class="m-banner m-banner-red"><b>主线判定：</b>'
-            f'{_e(names)}<div class="m-banner-note">四条件同时成立：厚度居首 · 窗口全勤 · 梯队成立 · '
-            f'当日占比 ≥ {_num(meta.get("share_threshold"), 0)}%</div></div>'
+            '<div class="m-banner m-banner-red"><b>窗口主线：</b>'
+            f'{_e(names)}<div class="m-banner-note">当前 {window} 日窗口四条件同时成立：厚度居首 · 窗口全勤 · '
+            f'梯队成立 · 当日占比 ≥ {_num(meta.get("share_threshold"), 0)}%；'
+            '当日强弱可对照下方「当日强势题材」</div></div>'
         )
+    tops = _today_top_subs(resp, top_n=1)
+    extra = ""
+    if tops:
+        t = tops[0]
+        today, share, two_plus, max_board = _today_info(t)
+        extra = (f'；当日最强：{_e(t.get("sub"))}（今日 {today} 只 · 占涨停 {_pct(share, 1)} · '
+                 f'今日最高 {max_board} 板）')
     return (
-        '<div class="m-banner m-banner-yellow"><b>当前无同时满足四条件的主线</b>'
-        '<div class="m-banner-note">厚度居首 · 窗口全勤 · 梯队成立 · 当日占比 ≥ 20%</div></div>'
+        f'<div class="m-banner m-banner-yellow"><b>当前 {window} 日窗口无同时满足四条件的主线</b>'
+        f'<div class="m-banner-note">四条件：厚度居首 · 窗口全勤 · 梯队成立 · 当日占比 ≥ 20%'
+        f'{extra}。窗口越长越偏历史累计，当日强弱看下方「当日强势题材」。</div></div>'
     )
+
+
+def _daily_strip_html(days, dates, max_days=5):
+    if not days or not dates:
+        return ""
+    n = min(len(days), len(dates), max_days)
+    vals = [max(int(v or 0), 0) for v in days[-n:]]
+    dts = [str(d)[:10] for d in dates[-n:]]
+    mx = max(vals + [1]) or 1
+    cols = []
+    for i, (d, v) in enumerate(zip(dts, vals)):
+        h = 2 if v <= 0 else max(6, int(round(v / mx * 24)))
+        today_cls = " today" if i == len(vals) - 1 else ""
+        cols.append(
+            f'<div class="m-day-col{today_cls}">'
+            f'<div class="m-day-count">{v}</div>'
+            '<div class="m-day-track">'
+            f'<div class="m-day-fill" style="height:{h}px"></div>'
+            '</div>'
+            f'<div class="m-day-date">{_e(str(d)[5:])}</div>'
+            '</div>'
+        )
+    return '<div class="m-day-bars">' + "".join(cols) + '</div>'
+
+
+def _today_strength_cards(resp, top_n=5):
+    items = _today_top_subs(resp, top_n=top_n)
+    if not items:
+        return '<div class="m-empty">当日暂无涨停题材数据</div>'
+    meta = resp.get("meta") or {}
+    dates = meta.get("window_dates") or []
+    out = ['<div class="m-list">']
+    for idx, s in enumerate(items):
+        today, share, two_plus, max_board = _today_info(s)
+        stocks = s.get("today_stocks") or []
+        today_txt = "、".join(
+            f'{x.get("name")}{"(" + str(_intval(x.get("lbc"))) + "板)" if _intval(x.get("lbc")) >= 2 else ""}'
+            for x in stocks[:4]
+        ) or "—"
+        rank_tag = ('<span class="m-tag m-tag-red">今日第1</span>' if idx == 0
+                    else f'<span class="m-tag">今日第{idx + 1}</span>')
+        out.append(
+            '<div class="m-stock">'
+            '<div class="m-stock-top">'
+            f'<div><span class="m-name">{_e(s.get("sub"))}</span>{rank_tag}</div>'
+            f'<div class="m-lock">{today} 只 · {_pct(share, 1)}</div>'
+            '</div>'
+            '<div class="m-stock-mid">'
+            f'<span>大类 {_e(s.get("big"))}</span>'
+            f'<span>今日2板+ {two_plus} 只</span>'
+            f'<span>今日最高 {max_board} 板</span>'
+            f'<span>窗口第 {_intval(s.get("thickness_rank"))}（{_intval(s.get("total"))}例）</span>'
+            '</div>'
+            + _daily_strip_html(s.get("days") or [], dates, max_days=5)
+            + f'<div class="m-reason" style="margin-top:6px">今日代表：{_e(today_txt)}</div>'
+            '</div>'
+        )
+    out.append("</div>")
+    return "".join(out)
 
 
 def _big_bars_html(bigs):
@@ -1052,16 +1137,32 @@ def _chips_html(items, prefix="", suffix="", cls=""):
     return "".join(out)
 
 
-def _subs_cards_html(subs):
+def _subs_cards_html(subs, dates=None, window_days=None):
     if not subs:
         return '<div class="m-empty">暂无小类数据</div>'
+    dates = dates or []
+    window_days = int(window_days or len(dates) or 0)
+    top_total = max([_intval(x.get("total")) for x in subs] or [0])
     out = ['<div class="m-list">']
     for s in subs:
         cond = s.get("conditions") or {}
+        today, share, today_two, today_max = _today_info(s)
+        rank = _intval(s.get("thickness_rank"))
+        total = _intval(s.get("total"))
+        active = _intval(s.get("active_days"))
+        two_plus = _intval(s.get("two_plus"))
+        max_board = _intval(s.get("max_board"))
+        thickness_txt = f"第{rank}名（{total}例）" if rank == 1 else f"第{rank}名（{total}例，第1 {top_total}例）"
+        cond_items = [
+            ("厚度", cond.get("thickness"), thickness_txt),
+            ("活跃", cond.get("activity"), f"{active}/{window_days}日"),
+            ("高度", cond.get("height"), f"窗口最高{max_board}板/2板+{two_plus}"),
+            ("占比", cond.get("share"), f"{_pct(share, 1)}（阈值20%）"),
+        ]
         checks = "".join(
-            f'<span class="m-cond {"ok" if cond.get(k) else "no"}">'
-            f'{"✓" if cond.get(k) else "✗"} {lbl}</span>'
-            for k, lbl in [("thickness", "厚度"), ("activity", "活跃"), ("height", "高度"), ("share", "占比")]
+            f'<span class="m-cond-box {"ok" if ok else "no"}">'
+            f'{"✓" if ok else "✗"} {_e(lbl)} {_e(val)}</span>'
+            for lbl, ok, val in cond_items
         )
         today_stocks = s.get("today_stocks") or []
         today_txt = "、".join(
@@ -1072,21 +1173,23 @@ def _subs_cards_html(subs):
         leader_txt = "、".join(
             f'{x.get("name")}({_intval(x.get("lbc"))}板,{str(x.get("date"))[5:]})' for x in leaders[:4]
         ) or "—"
-        main_tag = '<span class="m-tag m-tag-red">主线</span>' if s.get("mainline") else ""
+        main_tag = '<span class="m-tag m-tag-red">窗口主线</span>' if s.get("mainline") else ""
+        pass_tag = f'<span class="m-tag">满足 {_intval(s.get("pass_count"))}/4</span>'
         out.append(
             '<div class="m-stock">'
             '<div class="m-stock-top">'
-            f'<div><span class="m-name">{_e(s.get("sub"))}</span>{main_tag}</div>'
-            f'<div class="m-lock">{int(s.get("total") or 0)} 例</div>'
+            f'<div><span class="m-name">{_e(s.get("sub"))}</span>{main_tag}{pass_tag}</div>'
+            f'<div class="m-lock">{total} 例</div>'
             '</div>'
             '<div class="m-stock-mid">'
             f'<span>大类 {_e(s.get("big"))}</span>'
-            f'<span>今日 {int(s.get("today") or 0)} 只（{_pct(s.get("today_share"), 1)}）</span>'
-            f'<span>2板+ {int(s.get("two_plus") or 0)}</span>'
-            f'<span>最高 {int(s.get("max_board") or 0)} 板</span>'
+            f'<span>今日 {today} 只（{_pct(share, 1)}）</span>'
+            f'<span>今日2板+ {today_two}</span>'
+            f'<span>今日最高 {today_max} 板</span>'
             '</div>'
-            f'<div class="m-cond-row">{checks}</div>'
-            f'<div class="m-reason">今日：{_e(today_txt)}</div>'
+            f'<div class="m-cond-grid">{checks}</div>'
+            + _daily_strip_html(s.get("days") or [], dates, max_days=5)
+            + f'<div class="m-reason" style="margin-top:6px">今日：{_e(today_txt)}</div>'
             f'<div class="m-reason m-reason-muted">连板代表：{_e(leader_txt)}</div>'
             '</div>'
         )
@@ -1115,12 +1218,16 @@ def render_theme(date_str):
         return
 
     meta = resp.get("meta") or {}
+    dates = meta.get("window_dates") or []
     st.markdown(_mainline_banner(resp), unsafe_allow_html=True)
     st.caption(
         f"数据源：HuggingFace raw · 窗口内收盘涨跌停 ｜ 统计日期 {meta.get('as_of')} · "
         f"窗口 {window} 个交易日 · 涨停例次 {meta.get('total_limit_rows')} · "
         f"去重个股 {meta.get('dedup_stocks')} · 归类覆盖率 {meta.get('coverage')}%"
     )
+
+    _section("当日强势题材", f"{meta.get('as_of')} · 按今日涨停家数排序 · 占全场涨停比例 · 近5日走势")
+    st.markdown(_today_strength_cards(resp, top_n=5), unsafe_allow_html=True)
 
     _section("大类汇总", f"窗口 {window} 日 · 主大类按涨停例次排序")
     st.markdown(_big_bars_html(resp.get("bigs") or []), unsafe_allow_html=True)
@@ -1146,8 +1253,12 @@ def render_theme(date_str):
         )
 
     subs = resp.get("subs") or []
-    _section("主线四条件判定 · 小类", "展示窗口例次前 8 的小类；按厚度/活跃/高度/占比四项判定")
-    st.markdown(_subs_cards_html(subs[:8]), unsafe_allow_html=True)
+    _section(
+        "窗口主线四条件 · 小类",
+        "厚度=窗口例次居首 · 活跃=窗口全勤 · 高度=窗口2板+且最高≥2板 · 占比=当日占全场涨停≥20%；"
+        "窗口变化会改变结果，当日强弱看上方「当日强势题材」",
+    )
+    st.markdown(_subs_cards_html(subs[:8], dates=dates, window_days=len(dates)), unsafe_allow_html=True)
 
     thermos = resp.get("thermometers") or []
     if thermos:

@@ -237,6 +237,44 @@ div[data-testid="stHorizontalBlock"] [data-testid="stDateInput"] svg {
   margin: 6px 0 4px;
 }
 .m-reason { font-size: 12px; color: #334155; line-height: 1.5; word-break: break-word; }
+.m-cond-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+}
+.m-cond-box {
+  font-size: 10px;
+  line-height: 1.35;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-weight: 600;
+  word-break: break-word;
+}
+.m-cond-box.ok { background: #f0fdf4; color: #166534; }
+.m-cond-box.no { background: #fef2f2; color: #b91c1c; }
+.m-day-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 6px 4px 2px;
+  background: #f8fafc;
+  border-radius: 8px;
+}
+.m-day-col { flex: 1 1 0%; text-align: center; min-width: 0; }
+.m-day-count { font-size: 10px; font-weight: 700; color: #475569; line-height: 1.2; }
+.m-day-track {
+  height: 24px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin: 2px 0;
+}
+.m-day-fill { width: 60%; max-width: 16px; background: #93c5fd; border-radius: 3px 3px 0 0; }
+.m-day-col.today .m-day-fill { background: #dc2626; }
+.m-day-col.today .m-day-count { color: #b91c1c; }
+.m-day-date { font-size: 9px; color: #94a3b8; white-space: nowrap; }
 .m-cap-hl {
   background: #fde68a;
   color: #92400e !important;
