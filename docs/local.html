@@ -125,8 +125,6 @@ details.fold .grid{padding:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .empty{padding:28px 0;text-align:center;color:var(--sub);font-size:12px}
 .legend{display:flex;gap:10px 14px;flex-wrap:wrap;font-size:11px;color:var(--sub);margin-top:6px}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
-.legend.stack{flex-direction:column;align-items:flex-start;gap:3px}
-.legend.stack span{display:block;white-space:nowrap}
 .prem-hint{display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.45;margin-left:auto;white-space:normal;text-align:right}
 .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:8px;border:1px solid #eef0f4}
 table{border-collapse:collapse;width:100%;font-size:12px;min-width:360px}
@@ -1019,7 +1017,7 @@ function renderPremium() {
       `<span>妖股 最新 ${isNil(last['竞价_妖股溢价']) ? '--' : signedNum(last['竞价_妖股溢价'], 2)}${statSuffix(yao, sf, '%')}</span>`;
   }
   drawChart($('#ch_prem'), {
-    dates, zero: true, legendStack: true,
+    dates, zero: true,
     guides: [{ v: 0, c: '#9ca3af', t: '0' }],
     aria: '竞价核心溢价与妖股溢价趋势',
     series: [
