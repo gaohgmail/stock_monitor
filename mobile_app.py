@@ -6,6 +6,7 @@
 """
 import importlib
 import inspect
+import json
 from datetime import date, datetime
 from pathlib import Path
 
@@ -538,6 +539,354 @@ def _normalize_date(picked, trade_dates):
     return prior[-1] if prior else trade_dates[0]
 
 
+def _mobile_fab_html(trade_dates):
+    """可拖拽悬浮导航：切换日期 + 页面直达（注入父页面 DOM）。"""
+    dates_js = json.dumps([d.isoformat() for d in trade_dates])
+    html = r"""
+<script>
+(function () {
+  let p, doc;
+  try {
+    p = window.parent;
+    doc = p.document;
+  } catch (e) { return; }
+  if (!doc || !doc.body) return;
+
+  // 每次组件 iframe 重新加载时重建（旧 iframe 的闭包监听可能已失效）
+  ['mob-fab', 'mob-fab-backdrop', 'mob-fab-panel'].forEach(function (id) {
+    const old = doc.getElementById(id);
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+  });
+
+  const DATES = __DATES__;
+  const MIN_DATE = DATES[0] || '';
+  const MAX_DATE = DATES[DATES.length - 1] || '';
+  const STORE_KEY = 'mobFabPos_v1';
+  const PAGES = ['总览', '涨停', '题材', '个股', '更多'];
+
+  if (!doc.getElementById('mob-fab-style')) {
+    const style = doc.createElement('style');
+    style.id = 'mob-fab-style';
+    style.textContent = `
+      #mob-fab {
+        position: fixed; z-index: 2147483000; width: 54px; height: 54px;
+        border-radius: 50%; border: none; padding: 0;
+        background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: #fff;
+        box-shadow: 0 8px 22px rgba(37, 99, 235, 0.38);
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 1px; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+        cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent; transition: opacity 0.15s, box-shadow 0.15s;
+      }
+      #mob-fab.dragging { cursor: grabbing; box-shadow: 0 10px 28px rgba(37, 99, 235, 0.55); }
+      #mob-fab.hidden { opacity: 0; pointer-events: none; }
+      .mob-fab-ico { font-size: 18px; line-height: 18px; font-weight: 700; }
+      .mob-fab-txt { font-size: 9px; line-height: 10px; font-weight: 700; letter-spacing: 1px; }
+      #mob-fab-backdrop {
+        position: fixed; inset: 0; background: rgba(15, 23, 42, 0.32);
+        z-index: 2147482998; opacity: 0; pointer-events: none; transition: opacity 0.18s;
+      }
+      #mob-fab-backdrop.open { opacity: 1; pointer-events: auto; }
+      #mob-fab-panel {
+        position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom));
+        transform: translate(-50%, 12px);
+        width: min(342px, calc(100vw - 24px)); box-sizing: border-box;
+        z-index: 2147482999; background: #fff; border-radius: 18px;
+        box-shadow: 0 18px 50px rgba(15, 23, 42, 0.28); padding: 14px;
+        opacity: 0; pointer-events: none; transition: opacity 0.18s, transform 0.18s;
+        color: #0f172a; text-align: left;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+      #mob-fab-panel.open { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+      .mob-fab-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+      .mob-fab-head b { display: block; font-size: 15px; line-height: 20px; }
+      .mob-fab-head span { display: block; margin-top: 2px; font-size: 10px; color: #94a3b8; }
+      #mob-fab-close {
+        width: 28px; height: 28px; border-radius: 50%; border: none; background: #f1f5f9;
+        color: #64748b; font-size: 19px; line-height: 26px; padding: 0; cursor: pointer; flex: none;
+      }
+      .mob-fab-label { font-size: 11px; font-weight: 600; color: #64748b; margin: 12px 0 6px; }
+      .mob-date-row { display: flex; align-items: center; gap: 8px; }
+      .mob-date-row button {
+        width: 38px; height: 38px; border-radius: 10px; border: 1px solid #e2e8f0;
+        background: #f8fafc; color: #334155; font-size: 13px; font-weight: 700;
+        padding: 0; cursor: pointer; flex: none;
+      }
+      .mob-date-row button:disabled { opacity: 0.35; cursor: default; }
+      #mob-fab-date {
+        flex: 1; min-width: 0; height: 38px; border: 1px solid #e2e8f0; border-radius: 10px;
+        padding: 0 8px; font-size: 14px; font-weight: 600; color: #0f172a;
+        background: #fff; text-align: center; font-family: inherit; box-sizing: border-box;
+      }
+      .mob-date-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+      #mob-fab-date-tip { font-size: 10px; color: #94a3b8; }
+      #mob-fab-latest {
+        height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid #dbeafe;
+        background: #f0f7ff; color: #1d4ed8; font-size: 11px; font-weight: 700;
+        cursor: pointer; flex: none; font-family: inherit;
+      }
+      #mob-fab-latest:disabled { opacity: 0.4; cursor: default; }
+      .mob-pages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+      .mob-pages button {
+        height: 38px; border-radius: 10px; border: 1px solid #e2e8f0;
+        background: #f8fafc; color: #334155; font-size: 12px; font-weight: 600;
+        padding: 0 2px; cursor: pointer; font-family: inherit; white-space: nowrap;
+      }
+      .mob-pages button.active {
+        background: #2563eb; border-color: #2563eb; color: #fff;
+        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+      }
+    `;
+    doc.head.appendChild(style);
+  }
+
+  let fab = doc.getElementById('mob-fab');
+  if (!fab) {
+    fab = doc.createElement('button');
+    fab.id = 'mob-fab';
+    fab.type = 'button';
+    fab.setAttribute('aria-label', '快捷导航（按住可拖动）');
+    fab.innerHTML = '<span class="mob-fab-ico">☰</span><span class="mob-fab-txt">导航</span>';
+    doc.body.appendChild(fab);
+  }
+
+  let backdrop = doc.getElementById('mob-fab-backdrop');
+  if (!backdrop) {
+    backdrop = doc.createElement('div');
+    backdrop.id = 'mob-fab-backdrop';
+    doc.body.appendChild(backdrop);
+  }
+
+  let panel = doc.getElementById('mob-fab-panel');
+  if (!panel) {
+    panel = doc.createElement('div');
+    panel.id = 'mob-fab-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', '快捷导航');
+    panel.innerHTML =
+      '<div class="mob-fab-head"><div><b>快捷导航</b><span>按住圆钮可拖动位置</span></div>' +
+      '<button type="button" id="mob-fab-close" aria-label="关闭">×</button></div>' +
+      '<div class="mob-fab-label">切换日期</div>' +
+      '<div class="mob-date-row">' +
+      '<button type="button" id="mob-fab-prev" aria-label="前一交易日">◀</button>' +
+      '<input type="date" id="mob-fab-date" min="' + MIN_DATE + '" max="' + MAX_DATE + '">' +
+      '<button type="button" id="mob-fab-next" aria-label="后一交易日">▶</button>' +
+      '</div>' +
+      '<div class="mob-date-foot"><span id="mob-fab-date-tip"></span>' +
+      '<button type="button" id="mob-fab-latest">最新交易日</button></div>' +
+      '<div class="mob-fab-label">页面直达</div>' +
+      '<div class="mob-pages">' +
+      PAGES.map(function (name) {
+        return '<button type="button" data-page="' + name + '">' + name + '</button>';
+      }).join('') +
+      '</div>';
+    doc.body.appendChild(panel);
+  }
+
+  let open = false;
+  let dragging = false;
+  let moved = false;
+  let sx = 0, sy = 0, ox = 0, oy = 0;
+
+  function vw() { return p.innerWidth || 390; }
+  function vh() { return p.innerHeight || 844; }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function setPos(x, y) {
+    const r = fab.getBoundingClientRect();
+    const w = r.width || 54;
+    const h = r.height || 54;
+    fab.style.left = clamp(x, 6, Math.max(6, vw() - w - 6)) + 'px';
+    fab.style.top = clamp(y, 6, Math.max(6, vh() - h - 6)) + 'px';
+    fab.style.right = 'auto';
+    fab.style.bottom = 'auto';
+  }
+
+  function initPos() {
+    const r = fab.getBoundingClientRect();
+    const w = r.width || 54;
+    const h = r.height || 54;
+    let x = vw() - w - 14;
+    let y = vh() - h - 92;
+    try {
+      const saved = JSON.parse(p.localStorage.getItem(STORE_KEY) || 'null');
+      if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
+        x = saved.x;
+        y = saved.y;
+      }
+    } catch (e) {}
+    setPos(x, y);
+  }
+
+  function savePos() {
+    const r = fab.getBoundingClientRect();
+    try {
+      p.localStorage.setItem(STORE_KEY, JSON.stringify({ x: r.left, y: r.top }));
+    } catch (e) {}
+  }
+
+  function parentDateInput() {
+    return doc.querySelector('[data-testid="stDateInput"] input[type="date"]');
+  }
+
+  function currentDate() {
+    const inp = parentDateInput();
+    return inp ? (inp.value || '') : '';
+  }
+
+  function activePage() {
+    const btn = doc.querySelector('.st-key-mob_page button[aria-checked="true"]');
+    return btn ? btn.innerText.trim() : '';
+  }
+
+  function applyDate(v) {
+    if (!v) return;
+    const inp = parentDateInput();
+    if (!inp) return;
+    try {
+      const setter = Object.getOwnPropertyDescriptor(
+        doc.defaultView.HTMLInputElement.prototype, 'value'
+      ).set;
+      setter.call(inp, v);
+      inp.dispatchEvent(new p.Event('input', { bubbles: true }));
+      inp.dispatchEvent(new p.Event('change', { bubbles: true }));
+      inp.blur();
+    } catch (e) { return; }
+    closePanel();
+  }
+
+  function shiftDate(step) {
+    const cur = currentDate();
+    let idx = DATES.indexOf(cur);
+    if (idx < 0) {
+      let prev = null;
+      for (let i = 0; i < DATES.length; i++) {
+        if (DATES[i] <= cur) prev = i;
+      }
+      idx = prev === null ? 0 : prev;
+    }
+    const ni = idx + step;
+    if (ni >= 0 && ni < DATES.length) applyDate(DATES[ni]);
+  }
+
+  function goPage(name) {
+    const root = doc.querySelector('.st-key-mob_page');
+    if (!root) { closePanel(); return; }
+    const btn = Array.from(root.querySelectorAll('button')).find(function (el) {
+      return el.innerText.trim() === name;
+    });
+    closePanel();
+    if (btn) setTimeout(function () { btn.click(); }, 30);
+  }
+
+  function syncPanel() {
+    const cur = currentDate();
+    const dateInp = doc.getElementById('mob-fab-date');
+    if (dateInp && cur) dateInp.value = cur;
+    const idx = DATES.indexOf(cur);
+    const prevBtn = doc.getElementById('mob-fab-prev');
+    const nextBtn = doc.getElementById('mob-fab-next');
+    const latestBtn = doc.getElementById('mob-fab-latest');
+    const tip = doc.getElementById('mob-fab-date-tip');
+    if (prevBtn) prevBtn.disabled = idx <= 0;
+    if (nextBtn) nextBtn.disabled = idx < 0 || idx >= DATES.length - 1;
+    if (latestBtn) latestBtn.disabled = cur === MAX_DATE;
+    if (tip) tip.textContent = '共 ' + DATES.length + ' 个交易日';
+    const page = activePage();
+    panel.querySelectorAll('[data-page]').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-page') === page);
+    });
+  }
+
+  function openPanel() {
+    open = true;
+    syncPanel();
+    panel.classList.add('open');
+    backdrop.classList.add('open');
+    fab.classList.add('hidden');
+  }
+
+  function closePanel() {
+    open = false;
+    panel.classList.remove('open');
+    backdrop.classList.remove('open');
+    fab.classList.remove('hidden');
+  }
+
+  function togglePanel() {
+    if (open) closePanel(); else openPanel();
+  }
+
+  if (!fab.__mobFabBound) {
+    fab.__mobFabBound = true;
+    fab.addEventListener('pointerdown', function (e) {
+      if (open) return;
+      e.preventDefault();
+      const r = fab.getBoundingClientRect();
+      dragging = true;
+      moved = false;
+      sx = e.clientX;
+      sy = e.clientY;
+      ox = r.left;
+      oy = r.top;
+      try { fab.setPointerCapture(e.pointerId); } catch (err) {}
+      fab.classList.add('dragging');
+    });
+    fab.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (Math.hypot(dx, dy) > 6) moved = true;
+      if (moved) setPos(ox + dx, oy + dy);
+    });
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      fab.classList.remove('dragging');
+      if (moved) savePos(); else togglePanel();
+    }
+    fab.addEventListener('pointerup', endDrag);
+    fab.addEventListener('pointercancel', function () {
+      dragging = false;
+      fab.classList.remove('dragging');
+    });
+    fab.addEventListener('click', function (e) { e.preventDefault(); });
+  }
+
+  if (!panel.__mobFabBound) {
+    panel.__mobFabBound = true;
+    doc.getElementById('mob-fab-close').addEventListener('click', closePanel);
+    backdrop.addEventListener('click', closePanel);
+    doc.getElementById('mob-fab-prev').addEventListener('click', function () { shiftDate(-1); });
+    doc.getElementById('mob-fab-next').addEventListener('click', function () { shiftDate(1); });
+    doc.getElementById('mob-fab-latest').addEventListener('click', function () { applyDate(MAX_DATE); });
+    doc.getElementById('mob-fab-date').addEventListener('change', function (e) {
+      if (e.target && e.target.value) applyDate(e.target.value);
+    });
+    panel.querySelectorAll('[data-page]').forEach(function (b) {
+      b.addEventListener('click', function () { goPage(b.getAttribute('data-page')); });
+    });
+    doc.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && open) closePanel();
+    });
+    p.addEventListener('resize', function () {
+      if (!dragging) {
+        const r = fab.getBoundingClientRect();
+        setPos(r.left, r.top);
+      }
+    });
+  }
+
+  p.__mobFabInit = true;
+  p.__mobFabSync = syncPanel;
+  initPos();
+  setTimeout(function () { syncPanel(); }, 0);
+})();
+</script>
+"""
+    return html.replace("__DATES__", dates_js)
+
+
 def _load_mobile_pages():
     """Streamlit Cloud 热更新只重跑主脚本时，确保子页面模块也能刷新。"""
     try:
@@ -636,6 +985,8 @@ def main():
         pages.render_stock(date_str)
     else:
         pages.render_more(date_str)
+
+    st.iframe(_mobile_fab_html(trade_dates), height=1)
 
 
 if __name__ == "__main__":
