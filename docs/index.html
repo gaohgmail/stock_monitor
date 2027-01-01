@@ -82,6 +82,9 @@ html.standalone .install-btn{display:none!important}
 .mcard .extra b{font-weight:600}
 .mcard .extra .exline{display:block;white-space:nowrap}
 .mcard .extra .exline+.exline{margin-top:1px}
+.heartline{font-size:11px;color:#475569;background:#f8fafc;border:1px solid var(--line);border-radius:7px;padding:6px 9px;margin:-2px 0 8px;line-height:1.65;font-variant-numeric:tabular-nums}
+.heartline b{font-weight:600}
+.heartline .sep{color:#cbd5e1;margin:0 5px}
 .prem-hint{display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.45;margin-left:auto;white-space:normal;text-align:right}
 .panel{background:var(--card);border-radius:10px;padding:13px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:12px}
 .subgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -226,9 +229,11 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   <div class="page on" id="p1">
     <div id="closeOverview">
       <div class="sec">收盘核心指标 <span class="tag hot" id="sec1Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
+      <div class="heartline" id="heart1"></div>
       <div class="grid" id="g1"></div>
     </div>
     <div class="sec">竞价核心指标 <span class="tag hot" id="sec2Date"></span><span class="tag">环比=较上一交易日（括号为%）· 分位条：红强势/黄偏强/蓝偏弱/绿冰点</span></div>
+    <div class="heartline" id="heart2"></div>
     <div class="grid" id="g2"></div>
     <div class="sec">趋势 <span class="tag hot" id="sec1Trend"></span><span class="tag">窗口（含所选交易日）：</span><span class="seg chartWin" id="winSeg1" role="group" aria-label="趋势图窗口"><button type="button" data-win="30">30</button><button type="button" data-win="60">60</button><button type="button" data-win="90">90</button><button type="button" data-win="120">120</button><button type="button" data-win="all">全部</button></span></div>
     <div class="panel chart-panel" style="margin-bottom:12px">
@@ -472,6 +477,19 @@ function renderPairCard(def, p, i, row) {
     </div>
   </div>`;
 }
+function renderHeart(mode, sfx) {
+  const p = mode === 'auction' ? '竞价_' : '收盘_';
+  const row = ROWS[state.cur], el = $('#heart' + sfx);
+  if (!el) return;
+  const fv = v => isNil(v) ? '--' : signedNum(v, 2);
+  if (mode === 'close') {
+    const cM = row[p + '核心赚钱'], cS = row[p + '核心承接'], yM = row[p + '妖股赚钱'], yS = row[p + '妖股承接'];
+    el.innerHTML = `心法指标：核心 赚钱 <b class="${signCls(cM)}">${fv(cM)}</b> · 承接 <b class="${signCls(cS)}">${fv(cS)}</b><span class="sep">｜</span>妖股 赚钱 <b class="${signCls(yM)}">${fv(yM)}</b> · 承接 <b class="${signCls(yS)}">${fv(yS)}</b>`;
+  } else {
+    const core = row[p + '核心溢价'], yg = row[p + '妖股溢价'];
+    el.innerHTML = `心法指标：核心溢价 <b class="${signCls(core)}">${fv(core)}</b> · 妖股溢价 <b class="${signCls(yg)}">${fv(yg)}</b>`;
+  }
+}
 function renderCards(mode, sfx) {
   const p = mode === 'auction' ? '竞价_' : '收盘_';
   const i = state.cur, row = ROWS[i];
@@ -488,18 +506,7 @@ function renderCards(mode, sfx) {
     let extraHtml = '';
     if (def.k === '全场涨跌比') {
       const up = row[p + '上涨'], dn = row[p + '下跌'];
-      const upDn = `上涨 <b class="up">${isNil(up) ? '--' : fmtInt(up)}</b> · 下跌 <b class="dn">${isNil(dn) ? '--' : fmtInt(dn)}</b>`;
-      let heart = '';
-      if (p === '收盘_') {
-        const cM = row[p + '核心赚钱'], cS = row[p + '核心承接'], yM = row[p + '妖股赚钱'], yS = row[p + '妖股承接'];
-        const fv = v => isNil(v) ? '--' : signedNum(v, 2);
-        heart = `<div class="exline">核心 赚钱 <b class="${signCls(cM)}">${fv(cM)}</b> 承接 <b class="${signCls(cS)}">${fv(cS)}</b></div>` +
-          `<div class="exline">妖股 赚钱 <b class="${signCls(yM)}">${fv(yM)}</b> 承接 <b class="${signCls(yS)}">${fv(yS)}</b></div>`;
-      } else {
-        const core = row[p + '核心溢价'], yg = row[p + '妖股溢价'];
-        heart = `<div class="exline">核心溢价 <b class="${signCls(core)}">${isNil(core) ? '--' : signedNum(core, 2)}</b> · 妖股溢价 <b class="${signCls(yg)}">${isNil(yg) ? '--' : signedNum(yg, 2)}</b></div>`;
-      }
-      extraHtml = `<div class="extra">${heart}<div class="exline">${upDn}</div></div>`;
+      extraHtml = `<div class="extra">上涨 <b class="up">${isNil(up) ? '--' : fmtInt(up)}</b> · 下跌 <b class="dn">${isNil(dn) ? '--' : fmtInt(dn)}</b></div>`;
     }
     const ex = CARD_EXTRAS[def.k];
     if (ex) {
@@ -974,7 +981,7 @@ function renderNote() {
     <ul>
       <li>顶部下拉按月分组选择交易日；<b>◀ / ▶</b> 逐日切换；“最新”回到最新交易日；键盘 <code>←</code> <code>→</code> 同样可用。</li>
       <li>切换日期会联动所有标签页（卡片、趋势图窗口、情绪分位），明细页“点击行”也能把顶部日期切到那一行。</li>
-      <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标，再是竞价核心指标；心法指标与涨跌家数直接写在涨跌比卡片环比下方；趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
+      <li><b>总览页</b>同屏展示收盘与竞价：先是收盘核心指标，再是竞价核心指标；心法指标在收盘/竞价核心指标标题的环比说明下方单独一行，涨跌家数写在涨跌比卡片环比下方；趋势区第一张为情绪分，其后是竞价 / 收盘总额、竞价涨跌比 / 合并涨跌比折线 / 收盘涨跌比、涨跌停、前15占比，共用一个窗口切换。</li>
       <li><b>合并涨跌比折线</b>默认 Y 轴 0–3 放大 0–1 常见的正常区间，可切 0–2 / 0–3 / 0–5 / 全量；超过上限的极致值截顶并在顶部用对应颜色 ▲ 标出，悬浮浮窗仍显示真实值，标题同时给出当前窗口的区间最高值。</li>
       <li>趋势图窗口可选 <b>30 / 60 / 90 / 120 / 全部</b>（含所选交易日，往前取；不足则取已有全部交易日），情绪分图表与下方成交额、涨跌比、涨跌停、前15占比图表共用同一个窗口选择；卡片与“情绪分位”的窗口分位仍固定为近 ${WIN} 日，不随趋势图窗口变化。</li>
     </ul>
@@ -1013,8 +1020,8 @@ function render() {
   $('#sec1Date').textContent = dt; $('#sec2Date').textContent = dt;
   $('#sec1Trend').textContent = dt;
   syncWinSeg();
-  renderCards('close', '1'); renderCharts('close', '1');
-  renderCards('auction', '2'); renderCharts('auction', '2');
+  renderCards('close', '1'); renderHeart('close', '1'); renderCharts('close', '1');
+  renderCards('auction', '2'); renderHeart('auction', '2'); renderCharts('auction', '2');
   renderCombinedRatio(); renderPremium(); renderSentiment(); renderPct(); renderDetail();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
