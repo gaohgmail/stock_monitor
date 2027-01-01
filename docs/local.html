@@ -80,7 +80,6 @@ html.standalone .install-btn{display:none!important}
 .mcard .pctbar{height:3px;background:rgba(0,0,0,.10);border-radius:2px;overflow:hidden}
 .mcard .pctbar i{display:block;height:100%;border-radius:2px;background:currentColor}
 .mcard .pctlab{font-size:10px;font-weight:600;margin-top:4px;display:flex;justify-content:space-between;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.mcard .chg .pctv.up{color:var(--up)}.mcard .chg .pctv.dn{color:var(--dn)}
 .mcard .pairgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
 .mcard .pairlab{font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mcard .pairgrid .val{margin-top:1px}
@@ -101,17 +100,6 @@ details.fold summary{cursor:pointer;padding:8px 10px;font-size:12px;font-weight:
 details.fold[open] summary{border-bottom:1px solid var(--line)}
 details.fold .grid{padding:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .panel{background:var(--card);border-radius:10px;padding:13px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:12px}
-.subgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.subbox{min-width:0}
-.subh{font-size:12px;font-weight:700;color:#1f2937;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
-.statrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.stat{background:#f8fafc;border:1px solid #eef0f4;border-radius:8px;padding:8px 10px;min-width:0}
-.stat span{display:block;font-size:10px;color:var(--sub)}
-.stat b{display:block;font-size:19px;font-variant-numeric:tabular-nums;margin-top:1px}
-.chips{display:flex;flex-wrap:wrap;gap:7px}
-.chip{flex:1 1 110px;min-width:100px;max-width:230px;background:#f8fafc;border:1px solid #eef0f4;border-radius:8px;padding:7px 9px}
-.chip .k{font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chip .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .ratio3{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:12px}
 .chart-panel h4{margin:0 0 8px;font-size:12px;color:#374151;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
@@ -208,7 +196,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-height:1.7;padding:0 12px}
 @media(max-width:1200px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1100px){.ratio3{grid-template-columns:1fr}}
-@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.subgrid{grid-template-columns:1fr}.row2{grid-template-columns:1fr}}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.row2{grid-template-columns:1fr}}
 @media(max-width:820px){.brand{font-size:15px}.mcard .val{font-size:18px}.full{max-height:70vh}}
 @media(max-width:640px){
   .topbar-in{padding:8px 10px;gap:7px}
@@ -226,7 +214,6 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   .mcard .pctband{margin-left:-8px;margin-right:-8px;padding:4px 8px 5px}
   .mcard .chg{padding-bottom:6px}
   .mcard .val{font-size:17px}
-  .chip{flex:1 1 130px}
   .sec .push{margin-left:0;width:100%}
   .panel{padding:11px}
 }
@@ -303,10 +290,6 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   .ad-chip{font-size:12.5px;padding:5px 10px}
   .ad-rule{font-size:12.5px}
   .ad-tag{font-size:10.5px}
-  .stat span{font-size:11.5px}
-  .stat b{font-size:22px}
-  .chip .k{font-size:11.5px}
-  .chip .v{font-size:18px}
   .empty{font-size:13.5px}
   footer{font-size:11.5px}
 }
@@ -556,20 +539,6 @@ function diffOf(i, key) {
   if (isNil(a) || isNil(b)) return null;
   return Number(a) - Number(b);
 }
-function pctChangeOf(i, key) {      // 环比百分比 =（当日-前日）/ |前日| × 100
-  if (i <= 0) return null;
-  const a = ROWS[i][key], b = ROWS[i - 1][key];
-  if (isNil(a) || isNil(b)) return null;
-  const base = Number(b);
-  if (base === 0) return null;
-  return (Number(a) - base) / Math.abs(base) * 100;
-}
-function fmtPctChange(pc) {
-  if (pc == null) return '';
-  const a = Math.abs(pc);
-  if (a > 999) return '(' + (pc > 0 ? '+' : '-') + '999%+)';
-  return '(' + (pc > 0 ? '+' : '') + pc.toFixed(2) + '%)';
-}
 function pctTier(p, inv) {          // v3.8 窗口分位冷热配色（同 CNB 情绪页 _get_pct_visuals）
   // inv=true：反向指标（跌停 / 极弱），数值越高越差 → 用 (100-分位) 判档，颜色与档位词同步对调
   if (p == null) return { bg: '#f0f2f6', fg: '#999', txt: '数据不足' };
@@ -628,12 +597,6 @@ function cardDiff(def, d) {
   else if (def.kind === 'int') s = sg + Math.round(n) + '家';
   else if (def.kind === 'pct') s = sg + n.toFixed(2) + 'pct';
   return s;
-}
-function pctChangeHtml(pc) {
-  const t = fmtPctChange(pc);
-  if (!t) return '';
-  const cls = pc > 0 ? 'up' : (pc < 0 ? 'dn' : '');
-  return ` <span class="pctv ${cls}">${t}</span>`;
 }
 function cardExtraHtml(def, p, i, row) {
   if (def.k === '总额') {
@@ -725,38 +688,6 @@ function renderCards(mode, sfx) {
   const gx = $('#g' + sfx + 'x');
   if (gx) gx.innerHTML = EXTRA_CARDS.map(def => renderSimpleCard(def, p, i, row)).join('');
   renderStatLine(mode, sfx);
-}
-
-/* ===== 盘面结构与情绪锚 ===== */
-function renderStructure(mode, sfx) {
-  const p = mode === 'auction' ? '竞价_' : '收盘_';
-  const row = ROWS[state.cur];
-  const idx = [['上证', p + '上证涨跌幅'], ['深证', p + '深证涨跌幅'], ['创业', p + '创业涨跌幅'], ['科创', p + '科创涨跌幅']];
-  const idxHtml = idx.map(([label, key]) => {
-    const v = row[key];
-    return `<div class="chip"><div class="k">${label}${mode === 'auction' ? '竞价' : '收盘'}涨跌幅</div><div class="v ${signCls(v)}">${isNil(v) ? '--' : signedPct(v, 2)}</div></div>`;
-  }).join('');
-  const heartFields = mode === 'auction'
-    ? [['核心溢价', '核心溢价'], ['妖股溢价', '妖股溢价']]
-    : [['核心赚钱', '核心赚钱'], ['核心承接', '核心承接'], ['妖股赚钱', '妖股赚钱'], ['妖股承接', '妖股承接']];
-  const heartHtml = heartFields.map(([label, k]) => {
-    const v = row[p + k];
-    return `<div class="chip"><div class="k">${label}</div><div class="v ${signCls(v)}">${isNil(v) ? '--' : signedNum(v, 2)}</div></div>`;
-  }).join('');
-  $('#struct' + sfx).innerHTML = `<div class="subgrid">
-    <div class="subbox">
-      <div class="subh">涨跌家数 &amp; 四大指数<span class="hint">单位：家 / %</span></div>
-      <div class="statrow">
-        <div class="stat"><span>上涨家数</span><b>${fmtInt(row[p + '上涨'])}</b></div>
-        <div class="stat"><span>下跌家数</span><b>${fmtInt(row[p + '下跌'])}</b></div>
-      </div>
-      <div class="chips" style="margin-top:8px">${idxHtml}</div>
-    </div>
-    <div class="subbox">
-      <div class="subh">养家心法 · ${mode === 'auction' ? '竞价' : '收盘'}<span class="hint">原表数值（百分点）</span></div>
-      <div class="chips">${heartHtml}</div>
-    </div>
-  </div>`;
 }
 
 /* ===== 趋势图（原生 SVG，v3.8 浅色风） ===== */
@@ -1443,6 +1374,7 @@ function renderAuctionDetail() {
   const el = $('#adDate'); if (el) el.textContent = dt || '--';
   if (state.page !== 'p5' || !dt) return;
   ensureAdSummary();
+  renderAdSummary();
   // 同一交易日直接复用已渲染的 DOM，避免来回切换时重复构建卡片/表格
   if (AD_STATE.date !== dt) loadAdRows(dt);
 }
@@ -1469,7 +1401,7 @@ function scheduleAdPrefetch() {
 function renderNote() {
   $('#noteBox').innerHTML = `
     <h4>数据来源</h4>
-    <p>本页为固定静态空壳，不携带任何数据；情绪总表由本地手动导入 <code>daily_sentiment_trend.csv</code> 后保存在浏览器：共读取全部 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，仅在浏览器内解析计算、不写回数据。</p>
+    <p>本页为固定静态空壳，不携带任何数据；打开后默认从 CNB 公开镜像（GitHub Pages 构建时暂存的同源 CSV）获取情绪总表，失败时可切换 GitCode API，或手动导入 <code>daily_sentiment_trend.csv</code>；数据保存在本机浏览器。当前已读取全部 ${ROWS.length} 个交易日、${ORIG_COLS.length} 列，最新日期 ${ROWS[ROWS.length - 1]['日期']}。页面为静态只读，仅在浏览器内解析计算、不写回数据。</p>
     <h4>总表 69 列结构</h4>
     <ul>
       <li><b>日期</b>：1 列</li>
@@ -1485,7 +1417,7 @@ function renderNote() {
       <li><code>*涨跌幅</code> 原表已是百分数（如 -0.29 显示为 -0.29%）；<code>*增减幅</code> 原表为小数，页面按 ×100% 显示；<code>*_diff</code> 保留原单位（额类为亿元，家数为家）。</li>
       <li>心法列（溢价 / 赚钱 / 承接）原表为百分点，保留符号；空值显示 <code>--</code>，表示缺失或未采集，<b>不是 0</b>。</li>
       <li><b>反向指标</b>（跌停、极弱）：数值/分位越高越弱，颜色与档位词反向处理——环比增加显示绿、减少显示红；窗口分位高分位=冰点（绿）、低分位=强势（红）。其余指标仍为增加红、减少绿。</li>
-      <li>红涨绿跌：涨跌幅、溢价、diff 等按正负着色；<b>全场涨跌比</b>卡片主值 &lt;1 标绿、≥1 标红；卡片“较前日”里的<b>百分比</b>按自身正负着色（正红负绿）；环比数值仅表示较前日增加（红）或减少（绿），不代表好坏。</li>
+      <li>红涨绿跌：涨跌幅、溢价、diff 等按正负着色；<b>全场涨跌比</b>卡片主值 &lt;1 标绿、≥1 标红；卡片“较前日”只显示绝对增减，不带后计算的环比百分比；环比数值仅表示较前日增加（红）或减少（绿），不代表好坏。</li>
       <li>“窗口分位”= 当前值在最近 ${WIN} 个交易日（含所选交易日）窗口内的百分位（越大越靠区间上沿）；“全样本”= 本页 ${ROWS.length} 日。</li>
       <li><b>卡片较前日</b>：只显示绝对增减（金额 / 家数 / 涨跌比 / 百分点），不再显示后计算的环比百分比；总额卡片空行补充“前15占比（%）+ 较前日百分点”，全场涨跌比卡片空行：竞价显示“核心溢价 / 妖股溢价”，收盘显示“核心赚钱 / 核心承接 / 妖股赚钱 / 妖股承接”（核心、妖股各一行）。</li>
       <li><b>竞价核心 / 妖股溢价趋势图</b>：只画竞价端核心溢价、妖股溢价两条折线，共用同一百分比轴并以 0 轴为分界；图例中妖股与核心各占一行，不挤在一起；不画收盘溢价。</li>
@@ -1506,7 +1438,7 @@ function renderNote() {
       <li>总览页第一张“收盘 / 竞价情绪分趋势”与 Streamlit「情绪深度分析」同口径，直接由总表原始列实时计算（总表本身不存情绪分列）：收盘 6 项指标、竞价 5 项指标（总表无竞价_核心赚钱），各做近 10 日滚动百分位（极弱/跌停反向）后取均值，窗口可选 60 / 120 / 全部；卡片分位为本页实时按原始列算出的窗口分位。</li>
       <li><b>竞价 / 收盘显示与回退规则</b>：交易日 09:25 采集竞价、15:45 采集收盘；情绪总表同一日期先有竞价列，收盘采集后补齐收盘列。页面用当天行判断阶段：<code>收盘_总额</code> 或 <code>收盘_全场涨跌比</code> 有值 → 正常显示“收盘 + 竞价”；两者都为空且竞价有值 → 隐藏收盘区、标题提示“竞价（今日收盘尚未生成）”，情绪分位页自动切到竞价口径。历史日期同理（缺收盘的日子按竞价展示）。</li>
       <li><b>数据更新</b>：本页不带任何数据；打开页面会自动从源码仓/CNB 镜像获取最新 CSV，也可点右上角“数据刷新”重新获取。获取失败时可点“更多 ▾ → 下载源文件”手动下载后再“导入”；数据保存在本机浏览器。</li>
-      <li><b>竞价明细页（首版）</b>：读取同源 <code>auction_detail/YYYY-MM-DD.csv</code> 与 <code>auction_detail_summary.csv</code>；默认显示 7 个分组（竞价涨停、Top15、大市值异动、三连板及以上、二连板、核心池、妖股池）。竞价涨停排最前并按封单额降序，字段为封单 / 涨跌幅 / 昨日连板 / 合并原因（含 ST，标题注明剔ST家数并对齐总表 <code>竞价_涨停</code>）；原因列合并显示：昨日涨停用昨日涨停原因，未涨停用历史涨停原因；竞价一字并入竞价涨停，不再单独分组；跌停、强势、极弱、突发放量分组已移除；不做“昨日涨停今日竞价”名单，只显示昨日涨停股今日竞价均值、妖股溢价与差值；不做竞价大幅高低开。大市值异动按总市值降序；昨日核心池 / 妖股池拼接昨日收盘价、昨日涨跌幅、昨日成交额、昨日换手率及昨日连板列。连板拆成三连板及以上（≥3 板）与二连板（=2 板）两个分组，不再按家数压缩门槛。历史涨停原因精简为最多 6 个词；所属概念不再输出/展示。手机端（≤640px）自动切换为卡片式列表，桌面与平板保留表格；卡片头部按「股票名称 / 关键指标 / 竞价涨幅」排列，ST、涨停、跌停、昨日连板数标签放在名称下方（连板标签浅黄底紫字）；关键指标：涨停=封单、Top15=成交额、大市值=总市值、三连板及以上/二连板=成交额、核心池/妖股池=昨日涨幅；主指标数值浅蓝底蓝字高亮，竞价涨幅前留约两个数字宽度间距；首版内置 2026-11-17 起交易日，缺失日期页内会提示。</li>
+      <li><b>竞价明细页（首版）</b>：读取同源 <code>auction_detail/YYYY-MM-DD.csv</code> 与 <code>auction_detail_summary.csv</code>；默认显示 7 个分组（竞价涨停、Top15、大市值异动、三连板及以上、二连板、核心池、妖股池）。竞价涨停排最前并按封单额降序，字段为封单 / 涨跌幅 / 昨日连板 / 合并原因（含 ST，标题注明剔ST家数并对齐总表 <code>竞价_涨停</code>）；原因列合并显示：昨日涨停用昨日涨停原因，未涨停用历史涨停原因；竞价一字并入竞价涨停，不再单独分组；跌停、强势、极弱、突发放量分组已移除；不做“昨日涨停今日竞价”名单，只显示昨日涨停股今日竞价均值、妖股溢价与差值；不做竞价大幅高低开。大市值异动按总市值降序；昨日核心池 / 妖股池拼接昨日收盘价、昨日涨跌幅、昨日成交额、昨日换手率及昨日连板列。连板拆成三连板及以上（≥3 板）与二连板（=2 板）两个分组，不再按家数压缩门槛。历史涨停原因精简为最多 6 个词；所属概念不再输出/展示。手机端（≤640px）自动切换为卡片式列表，桌面与平板保留表格；卡片头部按「股票名称 / 关键指标 / 竞价涨幅」排列，ST、涨停、跌停、昨日连板数标签放在名称下方（连板标签浅黄底紫字）；关键指标：涨停=封单、Top15=成交额、大市值=总市值、三连板及以上/二连板=成交额、核心池/妖股池=昨日涨幅；主指标数值浅蓝底蓝字高亮，竞价涨幅前留约两个数字宽度间距；首版内置 2026-11-17 起交易日，缺失日期页内会提示。右下角悬浮条 <b>总⇄竞</b> 按钮可在总览与竞价明细之间直接切换。</li>
     </ul>`;
 }
 
@@ -1537,17 +1469,23 @@ function render() {
   $('#sec1Date').textContent = dt; $('#sec2Date').textContent = dt;
   $('#sec1Trend').textContent = dt;
   syncWinSeg();
-  renderCards('close', '1'); renderCharts('close', '1');
-  renderCards('auction', '2'); renderCharts('auction', '2');
-  renderCombinedRatio(); renderPremium(); renderSentiment(); renderPct(); renderDetail();
-  renderAuctionDetail();
+  renderActivePage();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
   const fprev = $('#fPrevBtn'), fnext = $('#fNextBtn');
   if (fprev) fprev.disabled = state.cur <= 0;
   if (fnext) fnext.disabled = state.cur >= ROWS.length - 1;
-  $('#foot').innerHTML = `A股情绪总表 · 本地数据版（固定空壳 / 手动导入本地CSV）· 可安装到桌面/主屏幕 · 数据源 daily_sentiment_trend.csv（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 源文件更新 ${esc(DATA.updated || '--')}`;
+  $('#foot').innerHTML = `A股情绪总表 · 本地数据版（CNB / GitCode / 本地缓存）· 可安装到桌面/主屏幕 · 数据源 daily_sentiment_trend.csv（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 源文件更新 ${esc(DATA.updated || '--')}`;
   if (state.page !== 'p5') scheduleAdPrefetch();
+}
+function renderActivePage() {
+  if (state.page === 'p1') {
+    renderCards('close', '1'); renderCharts('close', '1');
+    renderCards('auction', '2'); renderCharts('auction', '2');
+    renderCombinedRatio(); renderPremium(); renderSentiment();
+  } else if (state.page === 'p2') renderPct();
+  else if (state.page === 'p3') renderDetail();
+  else if (state.page === 'p5') renderAuctionDetail();
 }
 function syncDateOptions() {
   const sel = $('#dateSel'), groups = [], map = {};
@@ -1586,7 +1524,8 @@ function showPage(page) {
   $$('.page').forEach(p => p.classList.toggle('on', p.id === page));
   updateBanner();
   updateFloatSwitch();
-  if (page === 'p5') renderAuctionDetail();
+  renderActivePage();
+  if (page === 'p3') requestAnimationFrame(scrollDetailToSelected);
 }
 
 function syncWinSeg() {
@@ -1919,8 +1858,7 @@ if ($('#sourceSel')) {
 updateSourceUI();
 if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const fi = $('#fileInput'); if (fi) { fi.value = ''; fi.click(); } });
 if ($('#fileInput')) $('#fileInput').addEventListener('change', e => { importLocalFile(e.target.files && e.target.files[0]); });
-// 2026-12-30: 页面不再读取同源 CSV，停用自动探测刷新；数据更新统一走“下载源文件 → 导入”。
-function autoRefreshCheck() {}
+// 自动探测刷新已停用；数据更新统一走 CNB / GitCode 拉取，失败时可在“更多 ▾”手动导入。
 
 function parseCSVText(text) {
   text = text.replace(/^\uFEFF/, '');

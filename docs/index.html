@@ -87,17 +87,6 @@ html.standalone .install-btn{display:none!important}
 .heartline .sep{color:#cbd5e1;margin:0 5px}
 .prem-hint{display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.45;margin-left:auto;white-space:normal;text-align:right}
 .panel{background:var(--card);border-radius:10px;padding:13px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:12px}
-.subgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.subbox{min-width:0}
-.subh{font-size:12px;font-weight:700;color:#1f2937;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
-.statrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.stat{background:#f8fafc;border:1px solid #eef0f4;border-radius:8px;padding:8px 10px;min-width:0}
-.stat span{display:block;font-size:10px;color:var(--sub)}
-.stat b{display:block;font-size:19px;font-variant-numeric:tabular-nums;margin-top:1px}
-.chips{display:flex;flex-wrap:wrap;gap:7px}
-.chip{flex:1 1 110px;min-width:100px;max-width:230px;background:#f8fafc;border:1px solid #eef0f4;border-radius:8px;padding:7px 9px}
-.chip .k{font-size:10px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chip .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .ratio3{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:12px}
 .chart-panel h4{margin:0 0 8px;font-size:12px;color:#374151;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
@@ -193,7 +182,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-height:1.7;padding:0 12px}
 @media(max-width:1200px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1100px){.ratio3{grid-template-columns:1fr}}
-@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.subgrid{grid-template-columns:1fr}.row2{grid-template-columns:1fr}}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.row2{grid-template-columns:1fr}}
 @media(max-width:820px){.brand{font-size:15px}.mcard .val{font-size:18px}.full{max-height:70vh}}
 @media(max-width:640px){
   .topbar-in{padding:8px 10px;gap:7px}
@@ -210,11 +199,87 @@ footer{text-align:center;color:#9ca3af;font-size:10px;margin-top:20px;line-heigh
   .mcard .pctband{margin-left:-8px;margin-right:-8px;padding:4px 8px 5px}
   .mcard .chg{padding-bottom:6px}
   .mcard .val{font-size:17px}
-  .chip{flex:1 1 130px}
   .sec .push{margin-left:0;width:100%}
   .panel{padding:11px}
 }
 @media(max-width:380px){.mcard .val{font-size:16px}.tab{padding:8px 9px}}
+
+/* PC 端字号略放大（手机端保持原样） */
+@media(min-width:901px){
+  body{font-size:15px}
+  .brand{font-size:19px}
+  .brand small{font-size:11px}
+  .topctl select,.topctl button,.topctl a.tbtn{font-size:13px;min-height:32px}
+  .tab{font-size:14px;padding:10px 17px}
+  .banner-in{font-size:13px}
+  .banner-in b{font-size:15px}
+  .sec{font-size:16px}
+  .sec .tag{font-size:11px}
+  .mcard .lab{font-size:12.5px}
+  .mcard .val{font-size:24px}
+  .mcard .chg{font-size:11.5px}
+  .mcard .extra{font-size:11.5px}
+  .mcard .pairlab{font-size:11.5px}
+  .mcard .pctband.dual .pctlab{font-size:10.5px}
+  .mcard .pctlab{font-size:11px}
+  .statline{font-size:12.5px}
+  details.fold summary{font-size:13.5px}
+  .chart-panel h4{font-size:13.5px}
+  .chart-tip{font-size:12px}
+  .chart-tip b{font-size:12px}
+  .legend{font-size:12px}
+  .table{font-size:13px}
+  table{font-size:13px}
+  th{font-size:12px}
+  .note{font-size:14px}
+  .note h4{font-size:14px}
+  .note code{font-size:12px}
+  .hint{font-size:11px}
+  .seg button{font-size:12px}
+  .detail-toolbar input{font-size:13px}
+  .detail-table{font-size:12.5px}
+}
+/* 平板端竖屏字号放大：手机 ≤640 保持原样，桌面 ≥901 使用上方 PC 字号 */
+@media(min-width:641px) and (max-width:900px) and (orientation:portrait){
+  body{font-size:16px}
+  .brand{font-size:19px}
+  .brand small{font-size:11.5px}
+  .topctl select,.topctl button,.topctl a.tbtn{font-size:13.5px;min-height:34px}
+  .tab{font-size:14.5px;padding:10px 16px}
+  .banner-in{font-size:13.5px}
+  .banner-in b{font-size:15.5px}
+  .sec{font-size:16px}
+  .sec .tag{font-size:11.5px}
+  .mcard .lab{font-size:13px}
+  .mcard .val{font-size:25px}
+  .mcard .chg{font-size:12px}
+  .mcard .extra{font-size:12px}
+  .mcard .pairlab{font-size:12px}
+  .mcard .pctband.dual .pctlab{font-size:11px}
+  .mcard .pctlab{font-size:11.5px}
+  .statline{font-size:13px}
+  details.fold summary{font-size:14px}
+  .chart-panel h4{font-size:14px}
+  .chart-tip,.chart-tip b{font-size:12.5px}
+  .legend{font-size:12.5px}
+  .table,table{font-size:13.5px}
+  th{font-size:12.5px}
+  .note,.note h4{font-size:14.5px}
+  .note code{font-size:12.5px}
+  .hint{font-size:11.5px}
+  .seg button{font-size:12.5px}
+  .detail-toolbar input{font-size:13.5px}
+  .detail-table{font-size:13px}
+  .ad-stat .k{font-size:11.5px}
+  .ad-stat .v{font-size:24px}
+  .ad-stat .s{font-size:11.5px}
+  .ad-chip{font-size:12.5px;padding:5px 10px}
+  .ad-rule{font-size:12.5px}
+  .ad-tag{font-size:10.5px}
+  .empty{font-size:13.5px}
+  footer{font-size:11.5px}
+}
+
 
 /* ===== 悬浮可拖动日期切换 ===== */
 #floatNav{position:fixed;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:130;display:flex;align-items:center;gap:3px;padding:2px 4px;border-radius:999px;background:rgba(255,255,255,.76);backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4);border:1px solid rgba(255,255,255,.85);box-shadow:0 5px 16px rgba(15,23,42,.2);user-select:none;-webkit-user-select:none}
@@ -1279,6 +1344,7 @@ function renderAuctionDetail() {
   const el = $('#adDate'); if (el) el.textContent = dt || '--';
   if (state.page !== 'p5' || !dt) return;
   ensureAdSummary();
+  renderAdSummary();
   // 同一交易日直接复用已渲染的 DOM，避免来回切换时重复构建卡片/表格
   if (AD_STATE.date !== dt) loadAdRows(dt);
 }
@@ -1375,10 +1441,7 @@ function render() {
   $('#sec1Date').textContent = dt; $('#sec2Date').textContent = dt;
   $('#sec1Trend').textContent = dt;
   syncWinSeg();
-  renderCards('close', '1'); renderHeart('close', '1'); renderCharts('close', '1');
-  renderCards('auction', '2'); renderHeart('auction', '2'); renderCharts('auction', '2');
-  renderCombinedRatio(); renderPremium(); renderSentiment(); renderPct(); renderDetail();
-  renderAuctionDetail();
+  renderActivePage();
   $('#prevBtn').disabled = state.cur <= 0;
   $('#nextBtn').disabled = state.cur >= ROWS.length - 1;
   const fprev = $('#fPrevBtn'), fnext = $('#fNextBtn');
@@ -1386,6 +1449,15 @@ function render() {
   if (fnext) fnext.disabled = state.cur >= ROWS.length - 1;
   $('#foot').innerHTML = `A股情绪总表 · GitHub Pages 静态只读 · 可安装到桌面/主屏幕 · 数据源 daily_sentiment_trend.csv（${ORIG_COLS.length} 列 × ${ROWS.length} 日）· 源文件更新 ${esc(DATA.updated || '--')}`;
   if (state.page !== 'p5') scheduleAdPrefetch();
+}
+function renderActivePage() {
+  if (state.page === 'p1') {
+    renderCards('close', '1'); renderHeart('close', '1'); renderCharts('close', '1');
+    renderCards('auction', '2'); renderHeart('auction', '2'); renderCharts('auction', '2');
+    renderCombinedRatio(); renderPremium(); renderSentiment();
+  } else if (state.page === 'p2') renderPct();
+  else if (state.page === 'p3') renderDetail();
+  else if (state.page === 'p5') renderAuctionDetail();
 }
 function syncDateOptions() {
   const sel = $('#dateSel'), groups = [], map = {};
@@ -1424,7 +1496,8 @@ function showPage(page) {
   $$('.page').forEach(p => p.classList.toggle('on', p.id === page));
   updateBanner();
   updateFloatSwitch();
-  if (page === 'p5') renderAuctionDetail();
+  renderActivePage();
+  if (page === 'p3') requestAnimationFrame(scrollDetailToSelected);
 }
 
 function syncWinSeg() {

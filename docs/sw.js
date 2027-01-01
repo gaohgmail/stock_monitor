@@ -1,5 +1,5 @@
-/* A股情绪看板 PWA Service Worker：只缓存静态页面壳，不缓存/不携带任何行情数据 */
-const CACHE = 'stock-monitor-pages-static-v6';
+/* A股情绪看板 PWA Service Worker：只缓存静态页面壳，不缓存行情数据；行情按需从 CNB/GitCode 或本地导入获取 */
+const CACHE = 'stock-monitor-pages-static-v7';
 const CORE = [
   './',
   './index.html',
@@ -34,7 +34,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // 不缓存任何行情数据（CSV 等）；数据只由页面本地导入保存
+  // 不缓存行情数据（CSV 等），由页面按数据源即时获取或本地缓存管理
   if (/\.(csv|json)$/i.test(url.pathname)) return;
 
   event.respondWith((async () => {
