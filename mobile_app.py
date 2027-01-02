@@ -201,6 +201,7 @@ p, li, .stMarkdown { color: var(--m-text); }
 }
 .m-tag-red { background: #fee2e2; color: #b91c1c; }
 .m-tag-green { background: #dcfce7; color: #15803d; }
+.m-tag-amber { background: #fef3c7; color: #92400e; }
 .m-lock { font-size: 12px; font-weight: 700; color: #b91c1c; white-space: nowrap; }
 .m-lock-down { color: var(--m-down); }
 .m-stock-mid {

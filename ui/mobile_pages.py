@@ -1676,10 +1676,10 @@ def _stock_cards(df, board, limit_reasons=None, history_latest=None):
                     tag_text += f" · {hist_count}次"
                 if hist_reason:
                     reason_html = (f'<div class="m-reason m-reason-muted">'
-                                   f'<span class="m-tag">{_e(tag_text)}</span> {_e(hist_reason)}</div>')
+                                   f'<span class="m-tag m-tag-amber">{_e(tag_text)}</span> {_e(hist_reason)}</div>')
                 else:
                     reason_html = (f'<div class="m-reason m-reason-muted">'
-                                   f'<span class="m-tag">{_e(tag_text)}</span> 涨停原因：—</div>')
+                                   f'<span class="m-tag m-tag-amber">{_e(tag_text)}</span> 涨停原因：—</div>')
             else:
                 reason_html = '<div class="m-reason m-reason-muted">涨停原因：—</div>'
         out.append(
@@ -1708,7 +1708,8 @@ def render_stock(date_str):
         limit_reasons = load_stock_limit_reasons(date_str)
     with st.spinner("正在读取历史涨停原因..."):
         history_latest = load_latest_reason_map("涨停")
-    st.caption(f"数据源：HuggingFace raw · {date_str} 收盘行情/涨跌停 + metadata 历史涨停原因")
+    hist_note = f"历史涨停原因表已加载 {len(history_latest)} 只曾涨停股" if history_latest else "历史涨停原因表未加载（将只显示当日涨跌停原因）"
+    st.caption(f"数据源：HuggingFace raw · {date_str} 收盘行情/涨跌停 + metadata 历史涨停原因（{hist_note}）")
     _section("市场概况", "全市场收盘行情 · 涨跌、量能与集中度")
     _grid(_stock_summary_cards(m))
     st.markdown(_stock_distribution_html(m), unsafe_allow_html=True)
