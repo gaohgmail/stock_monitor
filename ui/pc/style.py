@@ -630,6 +630,15 @@ p, li, .stMarkdown { color: var(--pc-text); }
 .pc-concept-more { font-size: 12px; color: var(--pc-faint); align-self: center; }
 .pc-dna-label { font-size: 12px; font-weight: 700; color: var(--pc-faint); margin: 2px 0 2px; }
 
+.st-key-pc_stock_k_tools [data-testid="stHorizontalBlock"] { align-items: center !important; }
+.st-key-pc_stock_k_tools [data-testid="stButtonGroup"] { justify-content: flex-end; display: flex; }
+.st-key-pc_stock_k_tools .stCaption { margin: 0; }
+.st-key-pc_stock_chart_box {
+  background: #fff; border: 1px solid var(--pc-border); border-radius: 14px;
+  padding: 8px 10px 2px; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.035);
+  margin: 8px 0 4px;
+}
+
 /* ---------- 响应式 ---------- */
 @media (max-width: 1420px) {
   .pc-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
-"""PC 研究台 · 个股档案（v1：当日快照 + 历史涨跌停原因 + 概念/原因基因）。"""
+"""PC 研究台 · 个股档案（v2：日K + 当日快照 + 历史涨跌停原因 + 概念/原因基因）。"""
 import html
 import re
 from collections import Counter
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
+from plotly.subplots import make_subplots
 
-import ui.mobile_pages as mp
+from modules import stock_archive as sa
 from modules.limit_research import market_of
 from tools.data_loader import get_trade_dates
 from ui.pc.common import (
@@ -16,94 +18,13 @@ from ui.pc.common import (
 )
 
 
-# ==================== 数据加载 ====================
+# ==================== 数据加载（统一走 modules.stock_archive） ====================
 
-def _norm_code(value):
-    m = re.search(r"\d{6}", str(value or ""))
-    if m:
-        return m.group(0)
-    return re.sub(r"^(sh|sz|bj)", "", str(value or "").strip(), flags=re.I)
-
-
-@st.cache_data(ttl=300, show_spinner=False)
-def _load_reason_history(kind="涨停"):
-    """读取 HF metadata/{kind}原因历史.csv，统一字段名。"""
-    filename = f"{kind}原因历史.csv"
-    empty_df = pd.DataFrame(columns=[
-        "code", "name", "date", "reason", "streak", "first_time", "last_time", "is_st", "kind",
-    ])
-    try:
-        from tools.hf_sync import ensure_metadata, metadata_status
-        from tools.utils import safe_read_csv
-        path = ensure_metadata(filename, max_age=120)
-        if path is None:
-            return empty_df, f"未加载（{metadata_status(filename) or 'download failed'}）"
-        df = safe_read_csv(path)
-        if df is None or df.empty or "股票代码" not in df.columns:
-            return empty_df, "CSV 为空或缺少股票代码"
-        date_col = f"{kind}日期"
-        reason_col = f"{kind}原因"
-        streak_col = f"连续{kind}天数"
-        first_col = f"首次{kind}时间"
-        last_col = f"最终{kind}时间"
-        streak_series = df.get(streak_col, pd.Series(1, index=df.index))
-        out = pd.DataFrame({
-            "code": df["股票代码"].map(_norm_code),
-            "name": df.get("股票简称", pd.Series("", index=df.index)).fillna("").astype(str).map(
-                lambda v: re.sub(r"\s+", "", v)),
-            "date": df.get(date_col, pd.Series("", index=df.index)).fillna("").astype(str).str.strip().str[:10],
-            "reason": df.get(reason_col, pd.Series("", index=df.index)).fillna("").astype(str).str.strip(),
-            "streak": pd.to_numeric(streak_series, errors="coerce").fillna(1).astype(int),
-            "first_time": df.get(first_col, pd.Series("", index=df.index)).fillna("").astype(str).str.strip(),
-            "last_time": df.get(last_col, pd.Series("", index=df.index)).fillna("").astype(str).str.strip(),
-            "is_st": df.get("是否ST", pd.Series("否", index=df.index)).fillna("否").astype(str).str.strip(),
-            "kind": kind,
-        })
-        out["reason"] = out["reason"].map(lambda v: "" if v.lower() in ("nan", "none", "null") else v)
-        out = out[out["date"].str.match(r"^\d{4}-\d{2}-\d{2}$", na=False)]
-        out = out[out["code"].str.len() == 6]
-        out = out.drop_duplicates(subset=["code", "date"], keep="last")
-        out = out.sort_values(["date", "code"], ascending=[False, True]).reset_index(drop=True)
-        return out, f"ok {len(out)}行"
-    except Exception as e:
-        return empty_df, f"{type(e).__name__}: {str(e)[:80]}"
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def _load_concepts():
-    try:
-        from tools.hf_sync import ensure_concept
-        from tools.utils import safe_read_csv
-        path = ensure_concept()
-        if path is None:
-            return pd.DataFrame(columns=["code", "name", "concepts", "industry", "hist_reason"])
-        df = safe_read_csv(path)
-        if df is None or df.empty or "股票代码" not in df.columns:
-            return pd.DataFrame(columns=["code", "name", "concepts", "industry", "hist_reason"])
-        streak_series = df.get(streak_col, pd.Series(1, index=df.index))
-        out = pd.DataFrame({
-            "code": df["股票代码"].map(_norm_code),
-            "name": df.get("股票简称", pd.Series("", index=df.index)).fillna("").astype(str).map(
-                lambda v: re.sub(r"\s+", "", v)),
-            "concepts": df.get("所属概念", pd.Series("", index=df.index)).fillna("").astype(str),
-            "industry": df.get("所属行业", pd.Series("", index=df.index)).fillna("").astype(str).str.strip(),
-            "hist_reason": df.get("历史涨停原因类别", pd.Series("", index=df.index)).fillna("").astype(str),
-        })
-        out = out[out["code"].str.len() == 6].drop_duplicates("code", keep="first")
-        return out.reset_index(drop=True)
-    except Exception:
-        return pd.DataFrame(columns=["code", "name", "concepts", "industry", "hist_reason"])
-
-
-@st.cache_data(ttl=600, show_spinner=False)
-def _market_with_code(date_str):
-    m = mp.load_stock_market(date_str)
-    if m is None or m.empty:
-        return pd.DataFrame()
-    out = m.copy()
-    out["_code"] = out.get("股票代码", pd.Series("", index=out.index)).astype(str).str.extract(r"(\d{6})")[0]
-    out = out[out["_code"].notna()].drop_duplicates("_code", keep="first")
-    return out.reset_index(drop=True)
+_norm_code = sa.norm_code
+_load_reason_history = sa.load_reason_history
+_load_concepts = sa.load_concepts
+_load_stock_kline = sa.load_stock_kline
+_market_with_code = sa.load_market_snapshot
 
 
 # ==================== 统计辅助 ====================
@@ -133,7 +54,7 @@ def _limit_state(mrow, code, date_str, name=""):
     """当日涨跌停状态：优先收盘价对比涨跌停价，其次原因表/涨幅阈值兜底。"""
     info = {}
     try:
-        reason_map = mp.load_stock_limit_reasons(date_str) or {}
+        reason_map = sa.load_today_limit_reasons(date_str) or {}
         info = reason_map.get(code) or {}
     except Exception:
         info = {}
@@ -177,7 +98,7 @@ def _limit_state(mrow, code, date_str, name=""):
 
 def _fallback_streak(date_str, code, kind):
     try:
-        payload, _ = mp.load_latest_reason_payload(kind, date_str)
+        payload, _ = sa.load_latest_reason_payload(kind, date_str)
         p = payload.get(code)
         if p and str(p.get("date") or "")[:10] == date_str:
             return max(1, intval(p.get("count"), 1)), str(p.get("reason") or "")
@@ -255,6 +176,118 @@ def _parse_concepts(text):
     return out
 
 
+# ==================== K 线图 ====================
+
+def _kline_figure(full, n_tail, up_dates, down_dates):
+    d = full.sort_values("date").copy()
+    if d.empty:
+        return None
+    for c in ("open", "high", "low", "close", "amount"):
+        d[c] = pd.to_numeric(d.get(c), errors="coerce")
+    d = d.dropna(subset=["open", "high", "low", "close"])
+    if d.empty:
+        return None
+    for n in (5, 10, 20):
+        d[f"ma{n}"] = d["close"].rolling(n).mean()
+    w = d.tail(int(n_tail)) if n_tail else d
+    if w.empty:
+        return None
+    x = w["date"].astype(str).tolist()
+    fig = make_subplots(
+        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.025,
+        row_heights=[0.72, 0.28],
+    )
+    fig.add_trace(go.Candlestick(
+        x=x, open=w["open"], high=w["high"], low=w["low"], close=w["close"],
+        name="日K", increasing_line_color="#dc2626", increasing_fillcolor="#dc2626",
+        decreasing_line_color="#16a34a", decreasing_fillcolor="#16a34a",
+        line=dict(width=1), whiskerwidth=0.35,
+    ), row=1, col=1)
+    vol_colors = [
+        "rgba(220,38,38,0.55)" if c >= o else "rgba(22,163,74,0.55)"
+        for c, o in zip(w["close"], w["open"])
+    ]
+    amount_yi = w["amount"] / 1e8 if "amount" in w.columns else pd.Series([], dtype=float)
+    fig.add_trace(go.Bar(
+        x=x, y=amount_yi, marker_color=vol_colors, name="成交额(亿)",
+        hovertemplate="成交额：%{y:.2f}亿<extra></extra>",
+    ), row=2, col=1)
+    for n, color in [(5, "#f59e0b"), (10, "#2563eb"), (20, "#9333ea")]:
+        fig.add_trace(go.Scatter(
+            x=x, y=w[f"ma{n}"], mode="lines", name=f"MA{n}",
+            line=dict(color=color, width=1.25),
+            hovertemplate=f"MA{n}：%{{y:.2f}}<extra></extra>",
+        ), row=1, col=1)
+    if up_dates:
+        mask = w["date"].astype(str).isin(up_dates)
+        if mask.any():
+            fig.add_trace(go.Scatter(
+                x=w.loc[mask, "date"].astype(str), y=w.loc[mask, "low"] * 0.985,
+                mode="markers", name="涨停",
+                marker=dict(symbol="triangle-up", size=8, color="#dc2626",
+                            line=dict(width=0.4, color="#ffffff")),
+                hovertemplate="%{x} 涨停<extra></extra>",
+            ), row=1, col=1)
+    if down_dates:
+        mask = w["date"].astype(str).isin(down_dates)
+        if mask.any():
+            fig.add_trace(go.Scatter(
+                x=w.loc[mask, "date"].astype(str), y=w.loc[mask, "high"] * 1.015,
+                mode="markers", name="跌停",
+                marker=dict(symbol="triangle-down", size=8, color="#16a34a",
+                            line=dict(width=0.4, color="#ffffff")),
+                hovertemplate="%{x} 跌停<extra></extra>",
+            ), row=1, col=1)
+    fig.update_layout(
+        height=545,
+        margin=dict(l=6, r=8, t=28, b=6),
+        paper_bgcolor="#ffffff", plot_bgcolor="#ffffff",
+        hovermode="x unified", showlegend=True,
+        legend=dict(orientation="h", yanchor="bottom", y=1.015, x=0,
+                    font=dict(size=11, color="#64748b"), bgcolor="rgba(255,255,255,0)"),
+        font=dict(family='-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif',
+                  size=11.5, color="#475569"),
+        uirevision="pc-stock-kline",
+    )
+    fig.update_xaxes(type="category", showgrid=False, showticklabels=True, nticks=10,
+                     tickfont=dict(size=10.5, color="#94a3b8"), rangeslider_visible=False,
+                     showspikes=False, fixedrange=True)
+    fig.update_yaxes(row=1, col=1, gridcolor="#eef2f7", zeroline=False, fixedrange=True,
+                     side="right", tickfont=dict(size=10.5, color="#94a3b8"))
+    fig.update_yaxes(row=2, col=1, gridcolor="#eef2f7", zeroline=False, fixedrange=True,
+                     side="right", tickfont=dict(size=10.5, color="#94a3b8"),
+                     title_text="成交额(亿)", title_font=dict(size=11, color="#94a3b8"))
+    return fig
+
+
+def _kline_factstrip(w, up_h, down_h):
+    if w is None or w.empty:
+        return ""
+    d0 = str(w.iloc[0].get("date") or "")
+    d1 = str(w.iloc[-1].get("date") or "")
+    first = w.iloc[0]
+    last = w.iloc[-1]
+    base = to_num(first.get("pre_close"))
+    if is_na(base) or base <= 0:
+        base = to_num(first.get("close"))
+    close_last = to_num(last.get("close"))
+    chg = (close_last / base - 1) * 100 if base and base > 0 and not is_na(close_last) else None
+    high = to_num(pd.to_numeric(w.get("high"), errors="coerce").max())
+    low = to_num(pd.to_numeric(w.get("low"), errors="coerce").min())
+    dates = set(w["date"].astype(str))
+    up_n = int(up_h["date"].isin(dates).sum()) if up_h is not None and not up_h.empty else 0
+    dn_n = int(down_h["date"].isin(dates).sum()) if down_h is not None and not down_h.empty else 0
+    avg_amt = to_num(pd.to_numeric(w.get("amount"), errors="coerce").mean() / 1e8)
+    bits = [
+        f'<span class="tag">区间</span>{esc(d0)} ~ {esc(d1)}',
+        f'区间涨跌 <b class="{tone(chg)}">{pct(chg, 2, signed=True)}</b>',
+        f'最高 <b>{num(high, 2)}</b> / 最低 <b>{num(low, 2)}</b>',
+        f'涨停 <b class="up">{up_n}</b> / 跌停 <b class="down">{dn_n}</b>',
+        f'日均成交 <b>{num(avg_amt, 2, "亿")}</b>',
+    ]
+    return '<div class="pc-factstrip">' + " · ".join(bits) + '</div>'
+
+
 # ==================== HTML 区块 ====================
 
 def _stock_header_html(code, name, industry, concepts_count, is_st, date_str, has_market):
@@ -312,12 +345,15 @@ def _timeline_html(df, max_rows=15):
     return '<div class="pc-timeline">' + "".join(rows) + '</div>'
 
 
-def _concepts_html(concepts, industry, hist_reason):
+def _concepts_html(concepts, industry, hist_reason, library_ok=True):
     chips = "".join(f'<span class="pc-concept-chip">{esc(c)}</span>' for c in concepts[:18])
     more = f'<span class="pc-concept-more">另有 {len(concepts) - 18} 个</span>' if len(concepts) > 18 else ""
-    body = chips if chips else '<span class="pc-concept-more">暂无概念标签</span>'
-    if more:
-        body += more
+    if not library_ok:
+        body = '<span class="pc-concept-more">概念库暂未加载（HF metadata/所属概念.csv 不可用）</span>'
+    elif chips:
+        body = chips + more
+    else:
+        body = '<span class="pc-concept-more">概念库未收录该股</span>'
     hist_txt = f'<div class="pc-concept-hist"><span>历史涨停原因类别</span><b>{esc(hist_reason or "—")}</b></div>' if hist_reason else ""
     ind_txt = f'<div class="pc-concept-hist"><span>所属行业</span><b>{esc(industry or "—")}</b></div>'
     return (
@@ -613,6 +649,44 @@ def render(date_str):
 
     kpi_grid([price_card, amount_card, cap_card, status_card, up_card, down_card])
 
+    # 日 K 与成交额（v2）
+    section("日 K 与成交额", "来源：HF metadata/stock_daily 分片 · 未复权收盘价 · MA5/10/20 · 涨跌停标记来自历史原因表")
+    with st.spinner("正在加载历史日线..."):
+        kline, kline_status = _load_stock_kline(selected, date_str)
+    if kline is None or kline.empty:
+        if kline_status == "missing":
+            note("历史日线分片尚未同步（<b>metadata/stock_daily</b> 未生成或未上传到 HF），暂时只展示当日快照、历史原因与概念；"
+                 "数据流水线生成分片后本页会自动显示日 K。")
+        elif kline_status == "no_data":
+            note("该股票在历史日线表中暂无行情记录（可能为区间内新上市或数据未覆盖）。")
+        elif kline_status == "before":
+            note(f"所选日期 {date_str} 早于历史日线覆盖起点，暂无 K 线可展示。")
+        else:
+            empty("暂无历史日线数据")
+    else:
+        with st.container(key="pc_stock_k_tools"):
+            c1, c2 = st.columns([4, 1.2], vertical_alignment="center")
+            with c1:
+                st.caption("日 K · 红涨绿跌 · 下方为成交额（亿元） · 可切换展示区间")
+            with c2:
+                krange = st.segmented_control(
+                    "K线区间", ["60日", "120日", "全部"], default="120日",
+                    key="pc_stock_k_range", label_visibility="collapsed",
+                ) or "120日"
+        n_tail = None if krange == "全部" else int(krange.replace("日", ""))
+        full = kline.copy()
+        w = full.tail(n_tail) if n_tail else full
+        st.markdown(_kline_factstrip(w, up_h, down_h), unsafe_allow_html=True)
+        up_dates = set(up_h["date"].astype(str)) if not up_h.empty else set()
+        down_dates = set(down_h["date"].astype(str)) if not down_h.empty else set()
+        fig = _kline_figure(full, n_tail, up_dates, down_dates)
+        if fig is not None:
+            with st.container(key="pc_stock_chart_box"):
+                st.plotly_chart(
+                    fig, width="stretch",
+                    config={"displayModeBar": False, "displaylogo": False, "responsive": True},
+                )
+
     # 历史涨跌停时间线
     section("历史涨跌停原因时间线", f"截至 {date_str} · 涨停原因历史 {up_status} · 跌停原因历史 {down_status}")
     all_events = pd.concat([up_h, down_h], ignore_index=True) if (not up_h.empty or not down_h.empty) else pd.DataFrame()
@@ -667,12 +741,12 @@ def render(date_str):
     down_tokens = _reason_token_counts(down_h, top_n=8)
     c1, c2 = st.columns([1.15, 1], gap="medium")
     with c1:
-        st.markdown(_concepts_html(concept_list, industry, hist_reason), unsafe_allow_html=True)
+        st.markdown(_concepts_html(concept_list, industry, hist_reason, library_ok=bool(concepts is not None and not concepts.empty)), unsafe_allow_html=True)
     with c2:
         st.markdown(_reason_dna_html(up_tokens, down_tokens), unsafe_allow_html=True)
 
     note(
-        "<b>版本说明：</b>个股档案 v1 已接入当日收盘快照、历史涨停/跌停原因时间线、连板/连续记录、"
-        "所属概念与原因词频；日 K + 成交量将在 v2 接入紧凑历史行情表后补上。"
-        "历史统计截至所选交易日；若所选日期停牌或缺少快照，历史记录与概念仍会展示。"
+        "<b>版本说明：</b>个股档案 v2 已接入历史日 K + 成交额（HF metadata/stock_daily 分片，未复权原始收盘价）、"
+        "当日收盘快照、历史涨停/跌停原因时间线、连板/连续记录、所属概念与原因词频。"
+        "历史统计截至所选交易日；涨跌停标记按历史原因表；若所选日期停牌或缺少快照，历史记录与概念仍会展示。"
     )

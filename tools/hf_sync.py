@@ -225,7 +225,8 @@ def ensure_metadata(name: str, max_age: int = 300):
     优先使用与 raw 相同的 resolve URL（不带 query），主域名失败时回退 huggingface.co 直连。
     """
     name = str(name or '').lstrip('/')
-    if not name or '/' in name:
+    # 2027-01-02: 允许 metadata 下子目录（如 stock_daily/000.parquet）；仍拒绝路径穿越
+    if not name or '..' in name or '\\' in name:
         return None
     cache = DATA_ROOT / 'metadata' / name
     last_ok = _metadata_cache.get(name)
@@ -251,6 +252,11 @@ def ensure_metadata(name: str, max_age: int = 300):
     _metadata_neg[name] = time.time() + _NEGATIVE_TTL
     _metadata_status[name] = _LAST_FETCH_ERROR.get(str(cache), 'download failed')
     return cache if cache.exists() and cache.stat().st_size > 0 else None
+
+
+def ensure_metadata_file(rel_name: str, max_age: int = 300):
+    """确保 metadata 下任意相对文件可用（支持子目录，如 stock_daily/000.parquet）。"""
+    return ensure_metadata(rel_name, max_age=max_age)
 
 
 def DATA_DIR_EXISTS() -> bool:

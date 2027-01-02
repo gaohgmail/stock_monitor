@@ -70,6 +70,9 @@ jobs:
       - name: Build limit reason history tables
         run: python scripts/build_limit_reason_tables.py
 
+      - name: Build stock daily kline shards
+        run: python scripts/build_stock_daily.py
+
       - name: Push new data to HF data repo
         run: |
           set -e

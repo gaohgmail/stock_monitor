@@ -14,6 +14,7 @@
 | `涨停原因最近.csv` | 每只股票一行 | 收盘采集后 | 最近涨停日原因 + 全部涨停原因（最近优先去重） |
 | `跌停原因历史.csv` | 每只股票每个跌停日一行 | 收盘采集后 | 历史跌停原因主表 |
 | `跌停原因最近.csv` | 每只股票一行 | 收盘采集后 | 最近跌停日原因 + 全部跌停原因（最近优先去重） |
+| `stock_daily/*.parquet` | 每只股票每个交易日一行，按代码前三位分片 | 收盘采集后 | PC 个股档案日 K/成交额历史，字段见 `stock_daily/README.md` |
 
 ## 涨停原因历史表 / 最近表口径
 
@@ -54,3 +55,10 @@
 
 - 手机端个股页优先读取 `metadata/涨停原因最近.csv`：当日涨停显示当日原因；非当日涨停但有历史涨停时显示「最近涨停 日期 · 原因」；从未涨停显示空/—。
 - 旧 PC 页面继续读取 `metadata/所属概念.csv`，列结构保持不变，不依赖本目录新增的四张表。
+
+## stock_daily 个股日线分片
+
+- 生成脚本：`scripts/build_stock_daily.py`；每日 `run_script.yml` 在涨跌停原因表之后默认增量运行，`build_stock_daily.yml` 可手动全量重建。
+- 数据来自 `raw/*_收盘行情.csv`，按 6 位代码前三位拆分写入 `metadata/stock_daily/{prefix}.parquet`；另有 `manifest.json` 记录最新日期/行数/股票数。
+- 单位：`amount` 为元；`float_mcap` / `total_mcap` 为亿元；`turnover_rate` / `amplitude` / `pct_chg` 为百分数；`is_limit_up` / `is_limit_down` / `is_ditian` / `is_tiandi` 为布尔标记。
+- PC 个股档案只从 HF 拉取当前股票对应前缀分片（如 300779 拉 `300.parquet`），不加载全市场历史。
