@@ -25,7 +25,7 @@ from tools.config import SENTIMENT_TREND_PATH
 from tools.data_loader import get_trade_dates
 from tools.date_utils import ensure_datetime
 
-DESKTOP_URL = "https://stockmonitor-888.streamlit.app"
+DESKTOP_URL = "https://appp999.streamlit.app"
 PAGES_URL = "https://gaohgmail.github.io/stock_monitor/"
 LOCAL_PAGES_URL = "https://gaohgmail.github.io/stock_monitor/local.html"
 

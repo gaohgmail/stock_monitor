@@ -19,7 +19,7 @@ A股情绪看板由三部分组成：
 |---|---|---|
 | 旧页面（GitHub Pages） | https://gaohgmail.github.io/stock_monitor/ | 读取 Pages 同源情绪总表 CSV，每日随数据自动部署更新 |
 | 新页面（本地数据版） | https://gaohgmail.github.io/stock_monitor/local.html | 页面不带数据；默认 CNB、可切 GitCode，加本地浏览器缓存，支持手动导入 |
-| Streamlit 应用 | https://stockmonitor-888.streamlit.app | 传统 Streamlit 页面 |
+| Streamlit 应用 | https://appp999.streamlit.app | 传统 Streamlit 页面 |
 | GitCode Pages 镜像 | https://gitcode.host/gaoh17/sentiment | 国内镜像看板 |
 | GitHub 源码仓库 | https://github.com/gaohgmail/stock_monitor | Pages 源码、工作流、说明文档 |
 | GitCode 镜像仓库 | https://gitcode.com/gaoh17/sentiment | 情绪总表 CSV 与简化看板 |
