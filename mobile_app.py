@@ -954,17 +954,52 @@ def _mobile_fab_html(trade_dates):
     return html.replace("__DATES__", dates_js)
 
 
-def _load_mobile_pages():
-    """Streamlit Cloud 热更新只重跑主脚本时，确保子页面模块也能刷新。"""
+def _reload_module_if_changed(name, force=False):
+    """按文件 mtime 重载项目子模块（Streamlit Cloud 热更新不会自动刷新 sys.modules）。"""
     try:
-        path = Path(mobile_pages.__file__)
-        mtime = path.stat().st_mtime_ns
-        if getattr(mobile_pages, "_loaded_mtime_ns", None) != mtime:
-            importlib.reload(mobile_pages)
-            mobile_pages._loaded_mtime_ns = mtime
+        mod = importlib.import_module(name)
+        mtime = Path(mod.__file__).stat().st_mtime_ns
+        if force or getattr(mod, "_loaded_mtime_ns", None) != mtime:
+            mod = importlib.reload(mod)
+            mod._loaded_mtime_ns = mtime
+            return mod, True
+        return mod, False
     except Exception:
-        pass
-    return mobile_pages
+        return None, False
+
+
+def _load_mobile_pages():
+    """确保研究数据模块与手机端页面模块在代码更新后都刷新。"""
+    changed = False
+    try:
+        force = bool(st.session_state.pop("mob_force_reload", False))
+    except Exception:
+        force = False
+    if force:
+        try:
+            import tools.hf_sync as hf
+            hf._siblings_cache.update(ts=0.0, files=None)
+            hf._metadata_cache.clear()
+            hf._metadata_neg.clear()
+            hf._metadata_status.clear()
+            hf._negative.clear()
+            hf._LAST_FETCH_ERROR.clear()
+            hf._concept_cache.update(checked=False, path=None)
+        except Exception:
+            pass
+    # 先刷新数据研究模块，再刷新页面模块，保证页面拿到最新函数
+    _, c1 = _reload_module_if_changed("modules.limit_research", force=force)
+    _, c2 = _reload_module_if_changed("ui.mobile_pages", force=force)
+    changed = c1 or c2
+    if changed:
+        try:
+            st.cache_data.clear()
+            st.cache_resource.clear()
+        except Exception:
+            pass
+    # 返回可能已 reload 的 mobile_pages
+    import sys
+    return sys.modules.get("ui.mobile_pages", mobile_pages)
 
 
 def main():

@@ -2319,10 +2319,33 @@ def render_more(date_str):
     st.link_button("GitHub Pages 看板（旧页）", PAGES_URL, width="stretch")
     st.link_button("GitHub Pages 看板（新页）", LOCAL_PAGES_URL, width="stretch")
 
-    _section("维护", "清除手机端 Streamlit 缓存后重新从 HF 拉取")
-    if st.button("清除缓存并刷新", key="mob_clear_cache", width="stretch"):
+    _section("维护", "彻底清除页面缓存、数据缓存并重载最新代码")
+    if st.button("彻底清除缓存并刷新", key="mob_clear_cache", width="stretch"):
         st.cache_data.clear()
-        st.success("缓存已清除，正在刷新...")
+        st.cache_resource.clear()
+        try:
+            import tools.hf_sync as hf
+            hf._siblings_cache.update(ts=0.0, files=None)
+            hf._metadata_cache.clear()
+            hf._metadata_neg.clear()
+            hf._metadata_status.clear()
+            hf._negative.clear()
+            hf._LAST_FETCH_ERROR.clear()
+            hf._concept_cache.update(checked=False, path=None)
+        except Exception:
+            pass
+        try:
+            from tools.config import DATA_DIR
+            md = DATA_DIR / "metadata"
+            for name in ("涨停原因历史.csv", "涨停原因最近.csv", "跌停原因历史.csv", "跌停原因最近.csv"):
+                fp = md / name
+                if fp.exists():
+                    fp.unlink()
+        except Exception:
+            pass
+        st.session_state["mob_force_reload"] = True
+        st.success("缓存已清除，正在重载最新模块并刷新...")
         st.rerun()
+    st.caption("如果仍显示旧版本，请在 Streamlit Cloud 管理页对 appp888 执行一次 Reboot app（重启进程）。")
 
     st.caption("手机版只做少页签、单列卡片与触控友好交互；数据口径与桌面端保持一致。")
