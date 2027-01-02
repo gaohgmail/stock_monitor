@@ -68,6 +68,20 @@ def _intval(value, default=0):
         return default
 
 
+def _flag(row, col):
+    try:
+        if col not in row.index:
+            return False
+        v = row.get(col)
+        if _is_na(v):
+            return False
+        if isinstance(v, str):
+            return v.strip().lower() in ("true", "1", "yes", "是")
+        return bool(v)
+    except Exception:
+        return False
+
+
 def _tone(value):
     try:
         v = float(value)
@@ -236,10 +250,36 @@ def load_overview(date_str, trend_days=60):
     records = part.to_dict("records") if not part.empty else []
     return {"row": None, "rows": records, "source": "未取到数据"}
 
+def _limit_reversal_flags(mkt, exclude_st=False):
+    """按价格判定地天板/天地板：
+    地天板 = 最低价触及跌停价 且 收盘价等于涨停价；
+    天地板 = 最高价触及涨停价 且 收盘价等于跌停价。
+    返回命中股票的 股票代码/股票简称/地天板/天地板。
+    """
+    cols = ["股票代码", "股票简称", "价格", "涨停价", "跌停价", "最高价", "最低价"]
+    if mkt is None or mkt.empty or any(c not in mkt.columns for c in cols):
+        return pd.DataFrame(columns=["股票代码", "股票简称", "地天板", "天地板"])
+    m = mkt.copy()
+    if exclude_st and "股票简称" in m.columns:
+        m = m[~m["股票简称"].astype(str).str.upper().str.contains("ST", na=False)]
+    close = pd.to_numeric(m["价格"], errors="coerce")
+    up = pd.to_numeric(m["涨停价"], errors="coerce")
+    down = pd.to_numeric(m["跌停价"], errors="coerce")
+    high = pd.to_numeric(m["最高价"], errors="coerce")
+    low = pd.to_numeric(m["最低价"], errors="coerce")
+    valid = (close > 0) & (up > 0) & (down > 0)
+    eps = 0.005
+    m["地天板"] = valid & ((low - down).abs() <= eps) & ((close - up).abs() <= eps)
+    m["天地板"] = valid & ((high - up).abs() <= eps) & ((close - down).abs() <= eps)
+    hit = m[m["地天板"] | m["天地板"]]
+    return hit[["股票代码", "股票简称", "地天板", "天地板"]].reset_index(drop=True)
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def load_limit(date_str, exclude_st=False):
     data = build_limit_data(date_str, exclude_st=exclude_st)
     try:
+        mkt_close = load_market(date_str, "收盘")
         # 收盘/竞价涨停明细补总市值（亿元），用于手机端市值排序与展示
         for key, stage in [("close", "收盘"), ("auction", "竞价")]:
             df = data.get(key)
@@ -248,7 +288,7 @@ def load_limit(date_str, exclude_st=False):
             if "市值(亿)" in df.columns:
                 data[key] = df.assign(**{"市值(亿)": pd.to_numeric(df["市值(亿)"], errors="coerce").fillna(0)})
                 continue
-            mkt = load_market(date_str, stage)
+            mkt = mkt_close if stage == "收盘" else load_market(date_str, stage)
             if mkt is None or mkt.empty or "总市值" not in mkt.columns or "股票代码" not in df.columns:
                 continue
             cap_map = mkt.drop_duplicates("股票代码").set_index("股票代码")["总市值"]
@@ -266,6 +306,26 @@ def load_limit(date_str, exclude_st=False):
                 updates["封单额(亿)"] = pd.to_numeric(df["封单额(亿)"], errors="coerce").fillna(0).abs()
             if updates:
                 data[key] = df.assign(**updates)
+
+        # 地天板 / 天地板：价格判定后给明细打标，并在涨停页概况卡片展示
+        rev = _limit_reversal_flags(mkt_close, exclude_st)
+        for key in ["close", "close_down"]:
+            df = data.get(key)
+            if df is None or df.empty or "股票代码" not in df.columns:
+                continue
+            merged = df.merge(rev[["股票代码", "地天板", "天地板"]], on="股票代码", how="left")
+            for c in ["地天板", "天地板"]:
+                if c in merged.columns:
+                    merged[c] = merged[c].eq(True)
+            data[key] = merged
+        ov = dict(data.get("overview") or {})
+        ditian = rev[rev["地天板"]] if not rev.empty else rev
+        tiandi = rev[rev["天地板"]] if not rev.empty else rev
+        ov["ditian_count"] = int(len(ditian))
+        ov["tiandi_count"] = int(len(tiandi))
+        ov["ditian_names"] = ditian["股票简称"].astype(str).tolist() if not ditian.empty else []
+        ov["tiandi_names"] = tiandi["股票简称"].astype(str).tolist() if not tiandi.empty else []
+        data["overview"] = ov
     except Exception:
         pass
     return data
@@ -771,6 +831,21 @@ def _limit_overview_cards(ov):
             f"昨日涨停 {_num(ov.get('up_prev'), 0)} · 跌停 {_num(ov.get('down_prev'), 0)}",
         ),
     ]
+
+    ditian_names = ov.get("ditian_names") or []
+    tiandi_names = ov.get("tiandi_names") or []
+    ditian_sub = "最低=跌停 → 收盘=涨停"
+    if ditian_names:
+        shown = "、".join(ditian_names[:3]) + ("…" if len(ditian_names) > 3 else "")
+        ditian_sub += f"<br>{_e(shown)}"
+    tiandi_sub = "最高=涨停 → 收盘=跌停"
+    if tiandi_names:
+        shown = "、".join(tiandi_names[:3]) + ("…" if len(tiandi_names) > 3 else "")
+        tiandi_sub += f"<br>{_e(shown)}"
+    cards.extend([
+        _card("地天板", _num(ov.get("ditian_count"), 0, "只"), ditian_sub, "up"),
+        _card("天地板", _num(ov.get("tiandi_count"), 0, "只"), tiandi_sub, "down"),
+    ])
     return cards
 
 
@@ -795,7 +870,9 @@ def _close_stock_cards(df):
             '<div class="m-stock">'
             '<div class="m-stock-top">'
             f'<div><span class="m-name">{_e(name)}</span><span class="m-code">{_e(code)}</span>'
-            f'<span class="m-tag m-tag-red">{_e(tag)}</span></div>'
+            f'<span class="m-tag m-tag-red">{_e(tag)}</span>'
+            + ('<span class="m-tag m-tag-red">地天板</span>' if _flag(r, "地天板") else '')
+            + '</div>'
             f'<div class="m-lock">封单 {_num(lock, 2)}亿</div>'
             '</div>'
             '<div class="m-stock-mid">'
@@ -856,7 +933,9 @@ def _down_cards(df):
             '<div class="m-stock">'
             '<div class="m-stock-top">'
             f'<div><span class="m-name">{_e(name)}</span><span class="m-code">{_e(code)}</span>'
-            f'<span class="m-tag m-tag-green">{_e(tag)}</span></div>'
+            f'<span class="m-tag m-tag-green">{_e(tag)}</span>'
+            + ('<span class="m-tag m-tag-green">天地板</span>' if _flag(r, "天地板") else '')
+            + '</div>'
             f'<div class="m-lock m-lock-down">封单 {_num(pd.to_numeric(r.get("封单额(亿)"), errors="coerce"), 2)}亿</div>'
             '</div>'
             '<div class="m-stock-mid">'
