@@ -6,6 +6,7 @@
 """
 import importlib
 import inspect
+import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -20,6 +21,7 @@ from tools.data_loader import get_trade_dates  # noqa: E402
 import ui.pc.style as pc_style  # noqa: E402
 import ui.pc.home as pc_home  # noqa: E402
 import ui.pc.limit as pc_limit  # noqa: E402
+import ui.pc.stock as pc_stock  # noqa: E402
 import ui.pc.placeholder as pc_placeholder  # noqa: E402
 
 PAGE_GROUPS = [
@@ -32,7 +34,7 @@ PAGE_SUBS = {
     "复盘总览": "市场资金、广度、结构与近60日趋势一屏总览",
     "涨停研究": "连板高度、原因结构、扩散、分市场与涨停基因",
     "题材结构": "题材主线四条件、扩散与风格轮动",
-    "个股档案": "个股 K 线、历史涨跌停原因与连板记录",
+    "个股档案": "当日快照、历史涨跌停原因时间线、连板记录与概念基因",
     "情绪与广度": "情绪指标趋势、滚动分位与历史对比",
 }
 
@@ -43,6 +45,7 @@ MODULE_NAMES = [
     "ui.pc.style",
     "ui.pc.home",
     "ui.pc.limit",
+    "ui.pc.stock",
     "ui.pc.placeholder",
 ]
 
@@ -134,15 +137,23 @@ def main():
     qp = st.query_params
     qp_date = qp.get("pc_date")
     qp_page = qp.get("pc_page")
+    qp_stock = qp.get("pc_stock")
     if qp_date:
         try:
             picked_qp = datetime.strptime(str(qp_date)[:10], "%Y-%m-%d").date()
             st.session_state.pc_date = _normalize_date(picked_qp, trade_dates)
         except Exception:
             pass
+    if qp_stock:
+        m_code = re.search(r"\d{6}", str(qp_stock))
+        if m_code:
+            st.session_state.pc_stock_code = m_code.group(0)
+            st.session_state.pc_stock_q = ""
+            if not qp_page:
+                st.session_state.pc_page = "个股档案"
     if qp_page and qp_page in PAGE_NAMES:
         st.session_state.pc_page = qp_page
-    if qp_date or qp_page:
+    if qp_date or qp_page or qp_stock:
         qp.clear()
 
     if "pc_date" not in st.session_state or st.session_state.pc_date not in trade_dates:
@@ -241,6 +252,8 @@ def main():
         pc_home.render(date_str)
     elif page == "涨停研究":
         pc_limit.render(date_str)
+    elif page == "个股档案":
+        pc_stock.render(date_str)
     else:
         pc_placeholder.render(page)
 
