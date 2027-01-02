@@ -82,28 +82,28 @@ def _height_chart_html(rows):
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#0f172a}
 .hl-wrap{background:#fff;border:1px solid #e3eaf4;border-radius:14px;padding:10px 12px 10px;box-shadow:0 2px 6px rgba(15,23,42,.035)}
-.hl-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#94a3b8;padding:0 2px 6px}
-.hl-head b{font-size:12px;color:#475569;font-weight:700}
+.hl-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;color:#94a3b8;padding:0 2px 6px}
+.hl-head b{font-size:13.5px;color:#475569;font-weight:700}
 .hl-scroll{overflow-x:auto;overflow-y:hidden;padding:0 0 2px}
-.hl-bars{display:flex;align-items:flex-end;gap:5px;height:170px;padding:4px 2px 0;min-width:720px}
+.hl-bars{display:flex;align-items:flex-end;gap:5px;height:185px;padding:4px 2px 0;min-width:760px}
 .hl-col{flex:1 0 10px;max-width:18px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer;position:relative;border-radius:5px 5px 0 0}
-.hl-num{font-size:10px;line-height:12px;color:#64748b;margin-bottom:2px;font-weight:700}
+.hl-num{font-size:11px;line-height:13px;color:#64748b;margin-bottom:2px;font-weight:700}
 .hl-bar{width:70%;border-radius:4px 4px 0 0;background:#fca5a5;min-height:4px;transition:background .15s, transform .15s}
 .hl-col:hover .hl-bar{transform:scaleX(1.15)}
 .hl-col.mid .hl-bar{background:#f87171}
 .hl-col.hot .hl-bar{background:#ef4444}
 .hl-col.sel .hl-num{color:#b91c1c;font-weight:800}
 .hl-col.sel .hl-bar{background:#b91c1c;box-shadow:0 0 0 3px rgba(185,28,28,.12)}
-.hl-col .hl-tick{font-size:9px;color:#94a3b8;height:12px;line-height:12px;white-space:nowrap;visibility:hidden}
+.hl-col .hl-tick{font-size:10px;color:#94a3b8;height:12px;line-height:12px;white-space:nowrap;visibility:hidden}
 .hl-col.show-tick .hl-tick{visibility:visible}
-.hl-detail{margin-top:8px;background:#f8fafc;border-radius:10px;padding:9px 11px;border:1px solid #eef2f7}
+.hl-detail{margin-top:10px;background:#f8fafc;border-radius:10px;padding:9px 11px;border:1px solid #eef2f7}
 .hl-d-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.hl-d-date{font-size:12px;font-weight:800;color:#334155}
-.hl-d-board{font-size:12px;color:#b91c1c;font-weight:800;white-space:nowrap}
-.hl-d-mid{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:#64748b;margin-top:4px}
-.hl-top-title{font-size:11px;font-weight:700;color:#475569;margin:8px 0 4px}
+.hl-d-date{font-size:14px;font-weight:800;color:#334155}
+.hl-d-board{font-size:14px;color:#b91c1c;font-weight:800;white-space:nowrap}
+.hl-d-mid{display:flex;flex-wrap:wrap;gap:5px 16px;font-size:12.5px;color:#64748b;margin-top:4px}
+.hl-top-title{font-size:12.5px;font-weight:700;color:#475569;margin:8px 0 4px}
 .hl-top-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}
-.hl-top-item{font-size:11px;color:#475569;line-height:1.55;padding:3px 0;border-bottom:1px dashed #e2e8f0;word-break:break-word}
+.hl-top-item{font-size:13px;color:#475569;line-height:1.55;padding:3px 0;border-bottom:1px dashed #e2e8f0;word-break:break-word}
 .hl-top-item b{color:#0f172a}
 .hl-top-item .hl-st{color:#b91c1c;font-weight:700}
 @media(max-width:700px){.hl-top-grid{grid-template-columns:1fr}}
@@ -128,7 +128,7 @@ DATA.forEach((d, i) => {
   if (i % Math.max(1, Math.ceil(DATA.length / SHOW_TICKS)) === 0 || i === DATA.length - 1) cls += ' show-tick';
   col.className = cls;
   col.title = d.date + ' · 最高' + d.max_board + '板 · 涨停' + d.total + '只';
-  const h = Math.max(8, Math.round(142 * d.max_board / maxV));
+  const h = Math.max(8, Math.round(150 * d.max_board / maxV));
   col.innerHTML = '<div class="hl-num">' + d.max_board + '</div><div class="hl-bar" style="height:' + h + 'px"></div><div class="hl-tick">' + d.date.slice(5) + '</div>';
   col.addEventListener('click', () => selectBar(i));
   barsEl.appendChild(col);
@@ -211,7 +211,7 @@ def _market_card(market):
     if not rows:
         return '<div class="pc-card"><div class="pc-card-title">分市场结构</div><div class="pc-empty">暂无分市场统计</div></div>'
     head = ('<div class="pc-mkt-row pc-mkt-head"><span>市场</span><span>涨停</span>'
-            '<span>最高</span><span>首板占比</span><span>今日占比 / 近5日Δ</span></div>')
+            '<span>最高</span><span>首板占比</span><span>占比 / 5日Δ</span></div>')
     body = []
     for r in rows:
         delta = r.get("delta")

@@ -216,21 +216,21 @@ def _yangjia_html(row, prev, stage):
     )
 
 
-def _base_fig(fig, height=250, showlegend=False):
+def _base_fig(fig, height=270, showlegend=False):
     fig.update_layout(
         height=height,
-        margin=dict(l=8, r=10, t=18, b=6),
+        margin=dict(l=10, r=12, t=22, b=8),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         hovermode="x unified",
         showlegend=showlegend,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
-                    font=dict(size=10, color="#64748b")),
-        xaxis=dict(type="category", showgrid=False, tickfont=dict(size=10, color="#94a3b8"),
+                    font=dict(size=11.5, color="#64748b")),
+        xaxis=dict(type="category", showgrid=False, tickfont=dict(size=11.5, color="#94a3b8"),
                    nticks=8, fixedrange=True),
-        yaxis=dict(gridcolor="#eef2f7", tickfont=dict(size=10, color="#94a3b8"),
+        yaxis=dict(gridcolor="#eef2f7", tickfont=dict(size=11.5, color="#94a3b8"),
                    zeroline=False, fixedrange=True),
-        font=dict(size=11, color="#475569"),
+        font=dict(size=12.5, color="#475569"),
     )
     return fig
 
@@ -297,9 +297,9 @@ def _render_charts(rows, stage):
             hovertemplate="前15占比：%{y:.1f}%<extra></extra>",
         ), secondary_y=False)
         _base_fig(fig, showlegend=True)
-        fig.update_yaxes(gridcolor="#eef2f7", tickfont=dict(size=10, color="#94a3b8"),
+        fig.update_yaxes(gridcolor="#eef2f7", tickfont=dict(size=11.5, color="#94a3b8"),
                          zeroline=False, fixedrange=True, secondary_y=False)
-        fig.update_yaxes(gridcolor="rgba(0,0,0,0)", tickfont=dict(size=10, color="#94a3b8"),
+        fig.update_yaxes(gridcolor="rgba(0,0,0,0)", tickfont=dict(size=11.5, color="#94a3b8"),
                          zeroline=False, fixedrange=True, secondary_y=True, tickformat=",d")
         charts.append(("top15", f"{stage}前15成交占比（%）+ 成交额（亿元·副轴）", fig))
 
