@@ -295,6 +295,32 @@ def load_stock_market(date_str):
     return m
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def load_stock_limit_reasons(date_str):
+    """当日收盘涨跌停表：按 6 位股票代码映射涨停原因（仅涨停/跌停股有记录）。"""
+    out = {}
+    try:
+        from tools.config import DATA_DIR
+        from tools.utils import safe_read_csv
+        df = safe_read_csv(DATA_DIR / f"{date_str}_收盘涨跌停.csv")
+        if df is None or df.empty or "股票代码" not in df.columns:
+            return out
+        for _, r in df.iterrows():
+            m = re.search(r"\d{6}", str(r.get("股票代码") or ""))
+            if not m:
+                continue
+            reason = str(r.get("涨停原因类别") or "").strip()
+            if reason.lower() == "nan":
+                reason = ""
+            out[m.group(0)] = {
+                "status": str(r.get("涨跌停") or "").strip(),
+                "reason": reason,
+            }
+    except Exception:
+        pass
+    return out
+
+
 # ==================== 总览 ====================
 
 def _row_value(row, key):
@@ -1343,7 +1369,7 @@ def _stock_summary_cards(df):
         top15_amt = 0.0
     top15_share = round(top15_amt / total * 100, 1) if total > 0 else None
     cards = [
-        _card("全市场成交额", _num(total, 0, "亿"), f"样本 {len(df)} 只 · 含 ST"),
+        _card("全市场成交额", _num(total, 0, "亿"), f"样本 {len(df)} 只 · 含 ST/北交所"),
         _card(
             "上涨 / 下跌",
             f'<span class="up">{up}</span><span class="m-slash">/</span>'
@@ -1387,7 +1413,7 @@ def _stock_distribution_html(df):
         '<div class="m-card-title">涨跌分布</div>'
         f'<div class="m-dist-bar">{segs}</div>'
         f'<div class="m-dist-legend">{legend}</div>'
-        '<div class="m-card-sub">全部个股（含 ST）· 按涨跌幅分档；榜单可切换排除 ST</div>'
+        '<div class="m-card-sub">全部个股（含 ST、北交所）· 按涨跌幅分档；榜单可切换排除 ST/北交所</div>'
         '</div>'
     )
 
@@ -1418,15 +1444,48 @@ def _stock_board_view(df, board):
     return d, title
 
 
-def _stock_cards(df, board):
+def _daily_kline_svg(r):
+    def fv(col):
+        return pd.to_numeric(r.get(col), errors="coerce")
+    o, h, l, c = fv("开盘价"), fv("最高价"), fv("最低价"), fv("价格")
+    if any(_is_na(v) for v in (o, h, l, c)):
+        return ""
+    o, h, l, c = float(o), float(h), float(l), float(c)
+    hi, lo = max(o, h, l, c), min(o, h, l, c)
+    span = hi - lo
+    W, H, pad = 70, 32, 3
+    cx, bw = 15, 12
+    def y(v):
+        if span <= 0:
+            return H / 2
+        return pad + (hi - v) / span * (H - 2 * pad)
+    color = "#dc2626" if c > o else ("#16a34a" if c < o else "#94a3b8")
+    dy_w = y(h)
+    dy_l = y(l)
+    top = min(y(o), y(c))
+    bh = max(abs(y(o) - y(c)), 2.0)
+    top = min(top, H - pad - bh)
+    return (
+        f'<svg class="m-kline" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+        f'role="img" aria-label="当日K线 开{_num(o, 2)} 高{_num(h, 2)} 低{_num(l, 2)} 收{_num(c, 2)}">'
+        f'<line x1="{cx}" y1="{dy_w:.1f}" x2="{cx}" y2="{dy_l:.1f}" '
+        f'stroke="{color}" stroke-width="1.8" stroke-linecap="round"/>'
+        f'<rect x="{cx - bw / 2}" y="{top:.1f}" width="{bw}" height="{bh:.1f}" rx="1" fill="{color}"/>'
+        '</svg>'
+    )
+
+
+def _stock_cards(df, board, limit_reasons=None):
     if df is None or df.empty:
         return '<div class="m-empty">没有符合条件的个股</div>'
+    limit_reasons = limit_reasons or {}
     out = ['<div class="m-list">']
     for _, r in df.iterrows():
         rank = _intval(r.get("_rank"))
         name = re.sub(r"\s+", "", str(r.get("股票简称") or ""))
         raw_code = str(r.get("股票代码") or "")
-        code = re.sub(r"^(sh|sz|bj)", "", raw_code, flags=re.I) or raw_code
+        code_match = re.search(r"\d{6}", raw_code)
+        code = code_match.group(0) if code_match else re.sub(r"^(sh|sz|bj)", "", raw_code, flags=re.I)
         chg = pd.to_numeric(r.get("涨跌幅"), errors="coerce")
         price = pd.to_numeric(r.get("价格"), errors="coerce")
         amt = pd.to_numeric(r.get("金额"), errors="coerce") / 1e8
@@ -1434,10 +1493,9 @@ def _stock_cards(df, board):
         vol = pd.to_numeric(r.get("量比"), errors="coerce")
         amp = pd.to_numeric(r.get("振幅"), errors="coerce")
         cap = pd.to_numeric(r.get("总市值"), errors="coerce")
-        high = pd.to_numeric(r.get("最高价"), errors="coerce")
-        low = pd.to_numeric(r.get("最低价"), errors="coerce")
-        open_p = pd.to_numeric(r.get("开盘价"), errors="coerce")
-        prev = pd.to_numeric(r.get("昨收盘"), errors="coerce")
+        open_p = r.get("开盘价")
+        high = r.get("最高价")
+        low = r.get("最低价")
         tone = _tone(chg)
         cap_html = _cap_span(cap)
         if board == "成交额":
@@ -1460,10 +1518,32 @@ def _stock_cards(df, board):
                     f'<span>成交 {_num(amt, 2)}亿</span>', f'<span>换手 {_num(turn, 2)}%</span>',
                     f'<span>量比 {_num(vol, 2)}</span>', cap_html]
         else:
-            primary = cap_html or f'<span class="m-lock">—</span>'
+            primary = cap_html or '<span class="m-lock">—</span>'
             mids = [f'<span class="{tone}">{_pct(chg, 2, signed=True)}</span>',
                     f'<span>成交 {_num(amt, 2)}亿</span>', f'<span>换手 {_num(turn, 2)}%</span>',
                     f'<span>量比 {_num(vol, 2)}</span>', f'<span>振幅 {_num(amp, 2)}%</span>']
+        kline = _daily_kline_svg(r)
+        kline_html = ""
+        if kline:
+            kline_html = (
+                '<div class="m-kline-row">'
+                + kline
+                + '<div class="m-kline-meta">'
+                f'<span>开 <b>{_num(open_p, 2)}</b></span>'
+                f'<span>收 <b class="{tone}">{_num(price, 2)}</b></span>'
+                f'<span>高 {_num(high, 2)}</span>'
+                f'<span>低 {_num(low, 2)}</span>'
+                '</div></div>'
+            )
+        info = limit_reasons.get(code) or {}
+        status = str(info.get("status") or "")
+        reason = str(info.get("reason") or "")
+        if status == "涨停" and reason:
+            reason_html = f'<div class="m-reason"><span class="m-tag m-tag-red">涨停原因</span> {_e(reason)}</div>'
+        elif status == "涨停":
+            reason_html = '<div class="m-reason"><span class="m-tag m-tag-red">涨停</span> 涨停原因：—</div>'
+        else:
+            reason_html = '<div class="m-reason m-reason-muted">涨停原因：—</div>'
         out.append(
             '<div class="m-stock">'
             '<div class="m-stock-top">'
@@ -1471,9 +1551,9 @@ def _stock_cards(df, board):
             f'<div>{primary}</div>'
             '</div>'
             f'<div class="m-stock-mid">{"".join(mids)}</div>'
-            f'<div class="m-stock-detail">收 {_num(price, 2)} · 开 {_num(open_p, 2)} · '
-            f'高 {_num(high, 2)} · 低 {_num(low, 2)} · 昨收 {_num(prev, 2)}</div>'
-            '</div>'
+            + kline_html
+            + reason_html
+            + '</div>'
         )
     out.append("</div>")
     return "".join(out)
@@ -1486,7 +1566,9 @@ def render_stock(date_str):
         _empty(f"{date_str} 暂无收盘行情数据")
         return
 
-    st.caption(f"数据源：HuggingFace raw · {date_str} 收盘行情")
+    with st.spinner("正在读取当日涨停原因..."):
+        limit_reasons = load_stock_limit_reasons(date_str)
+    st.caption(f"数据源：HuggingFace raw · {date_str} 收盘行情与涨跌停原因")
     _section("市场概况", "全市场收盘行情 · 涨跌、量能与集中度")
     _grid(_stock_summary_cards(m))
     st.markdown(_stock_distribution_html(m), unsafe_allow_html=True)
@@ -1501,10 +1583,14 @@ def render_stock(date_str):
         label_visibility="collapsed",
     )
     exclude_st = st.toggle("排除 ST", value=True, key="mob_stock_ex_st")
+    exclude_bj = st.toggle("排除北交所", value=False, key="mob_stock_ex_bj")
 
     df = m.copy()
     if exclude_st and "股票简称" in df.columns:
         df = df[~df["股票简称"].astype(str).str.contains("ST", case=False, na=False)]
+    if exclude_bj and "股票代码" in df.columns:
+        code_lower = df["股票代码"].astype(str).str.strip().str.lower()
+        df = df[~code_lower.str.startswith("bj") & ~code_lower.str.endswith(".bj")]
     if q and str(q).strip():
         qq = str(q).strip().lower()
         name_s = df.get("股票简称", pd.Series("", index=df.index)).astype(str).str.lower()
@@ -1523,9 +1609,10 @@ def render_stock(date_str):
     if view.empty:
         _empty("没有符合条件的个股")
         return
-    sig = f"{date_str}|stock|{board}|{'st' if exclude_st else 'all'}|{str(q or '').strip()}"
+    sig = (f"{date_str}|stock|{board}|{'st' if exclude_st else 'all'}|"
+           f"{'bj' if exclude_bj else 'all'}|{str(q or '').strip()}")
     _paged_stock_list(
-        view, lambda d: _stock_cards(d, board), sig,
+        view, lambda d: _stock_cards(d, board, limit_reasons), sig,
         "mob_stock_list", "没有符合条件的个股", batch=15,
     )
 

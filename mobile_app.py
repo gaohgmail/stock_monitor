@@ -104,32 +104,6 @@ p, li, .stMarkdown { color: var(--m-text); }
   display: none !important;
 }
 
-/* 兼容不同 Streamlit 版本的移动端列堆叠：日期条强制单行 */
-div[data-testid="stHorizontalBlock"] {
-  display: flex !important;
-  flex-direction: row !important;
-  flex-wrap: nowrap !important;
-  align-items: center !important;
-  gap: 6px !important;
-}
-div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
-  width: auto !important;
-  max-width: none !important;
-  min-width: 0 !important;
-  flex: 1 1 0% !important;
-}
-div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(1),
-div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3) {
-  flex: 0 0 38px !important;
-  width: 38px !important;
-}
-div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(4) {
-  flex: 0 0 52px !important;
-  width: 52px !important;
-}
-div[data-testid="stHorizontalBlock"] [data-testid="stDateInput"] svg {
-  display: none !important;
-}
 [data-testid="stTextInput"] input {
   border-radius: 12px;
   font-size: 14px;
@@ -400,6 +374,17 @@ div[data-testid="stHorizontalBlock"] [data-testid="stDateInput"] svg {
   gap: 2px;
 }
 .m-stock-detail { font-size: 11px; color: var(--m-faint); margin-top: 2px; line-height: 1.5; word-break: break-word; }
+.m-kline-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 5px; padding-top: 5px; border-top: 1px dashed #eef2f7;
+}
+.m-kline { flex: none; overflow: visible; }
+.m-kline-meta {
+  flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 10px; font-size: 10px; color: var(--m-faint); line-height: 1.4;
+}
+.m-kline-meta b { font-size: 11px; font-weight: 700; color: #334155; }
+.m-kline-row + .m-reason { margin-top: 4px; }
 .m-dist-bar {
   display: flex; height: 10px; border-radius: 999px; overflow: hidden;
   background: #f1f5f9; margin: 8px 0 7px;
