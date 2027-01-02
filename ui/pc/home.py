@@ -55,14 +55,26 @@ def _fund_cards(row, prev, stage):
     delta = f"环比 {signed_span(diff, 0, '亿')}"
     if chg_pct is not None:
         delta += f"（{signed_span(chg_pct, 1, '%')}）"
-    amount_bits = []
-    for label, col in [("沪", f"{stage}_上海额"), ("创", f"{stage}_创业额"), ("科", f"{stage}_科创额")]:
+    sub_rows = []
+    for label, col, diff_col in [
+        ("沪", f"{stage}_上海额", f"{stage}_上海额_diff"),
+        ("创", f"{stage}_创业额", f"{stage}_创业额_diff"),
+        ("科", f"{stage}_科创额", f"{stage}_科创额_diff"),
+    ]:
         v = row.get(col)
-        if not is_na(v):
-            amount_bits.append(f"{label} {num(v, 0, '亿')}")
+        if is_na(v):
+            continue
+        d = row.get(diff_col)
+        if is_na(d) and prev and not is_na(_prev(prev, col)):
+            d = to_num(v) - to_num(_prev(prev, col))
+        d_html = signed_span(d, 0, "亿") if not is_na(d) else "—"
+        sub_rows.append(
+            f'<div class="pc-submrow"><span>{label} {num(v, 0, "亿")}</span>{d_html}</div>'
+        )
+    sub_html = '<div class="pc-subcap">分市场 · 较昨</div>' + "".join(sub_rows) if sub_rows else ""
     cards = [kpi_card(
         "成交额", f'{num(total, 0)}<span class="unit">亿</span>', delta,
-        " · ".join(amount_bits), pct_value=row.get(f"{stage}_成交额百分位"),
+        sub_html, pct_value=row.get(f"{stage}_成交额百分位"),
     )]
 
     top = row.get(f"{stage}_前15占比")
@@ -111,7 +123,7 @@ def _breadth_cards(row, prev, stage):
         f'<span class="down">{num(weak, 0)}</span>'
     )
     strong_delta = (
-        f'强势 {signed_span(strong_d, 0, "家")} &nbsp; 弱势 {signed_span(weak_d, 0, "家", invert=True)}'
+        f'强势 {signed_span(strong_d, 0, "家")}<br>弱势 {signed_span(weak_d, 0, "家", invert=True)}'
     )
     spcts = [pct_pill(row.get(f"{stage}_强力数百分位"), "强势"),
              pct_pill(row.get(f"{stage}_极弱数百分位"), "弱势")]
@@ -128,9 +140,9 @@ def _breadth_cards(row, prev, stage):
         f'<span class="{tone(core_val)}">{pct(core_val, 2, signed=True)}</span>'
         f'<span class="slash">/</span><span class="{tone(monster_val)}">{pct(monster_val, 2, signed=True)}</span>'
     )
-    yj_delta = f'核心 {signed_span(core_d, 2, "pp")} &nbsp; 妖股 {signed_span(monster_d, 2, "pp")}'
+    yj_delta = f'核心 {signed_span(core_d, 2, "pp")}<br>妖股 {signed_span(monster_d, 2, "pp")}'
     yj_card = kpi_card(
-        "核心 / 妖股溢价", yj_val, yj_delta, "成交额Top15 / 涨幅Top20 · 开盘/昨收",
+        "核心 / 妖股溢价", yj_val, yj_delta, "Top15 / Top20 · 开盘/昨收",
         extra_cls="pc-kpi-dual",
     )
 
