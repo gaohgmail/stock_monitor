@@ -27,7 +27,7 @@ jobs:
       - name: Build limit reason tables
         env:
           PYTHONPATH: /home/runner/.local/lib/python3.10/site-packages
-        run: python scripts/build_limit_reason_tables.py
+        run: python scripts/build_limit_reason_tables.py --full
 
       - name: Push metadata to HF data repo
         run: |

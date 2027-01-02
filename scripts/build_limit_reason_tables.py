@@ -10,7 +10,8 @@
 设计：
   * 主表按 (股票代码, 日期) 一行，保留每日原始原因，不跨日去重；
   * 汇总表单独给出最近日期/最近原因，并把全部原因按日期倒序、按 + 标签去重；
-  * 全量重建简单幂等，历史修订或补日期后重跑即可；
+  * 默认增量：读取已有历史表，仅处理 raw 中日期 >= 历史最新日期的文件（含当日重跑覆盖），
+    合并后从历史表重建汇总表；`--full` 才全量重读全部 raw；`--dates` 可定点修复历史日期；
   * raw 原因缺失时仅用同花顺涨停日文件补空。
 """
 import argparse
@@ -126,17 +127,24 @@ def _split_reason_tags(reason):
     return [p.strip() for p in s.split("+") if p.strip() and p.strip() not in ("-", "—")]
 
 
-def _collect(raw_dir, ths_limit_dir):
+def _collect(raw_dir, ths_limit_dir, min_date=None, only_dates=None):
     up_rows, down_rows = [], []
     files = sorted(glob.glob(str(Path(raw_dir) / "*_收盘涨跌停.csv")))
+    processed_files = 0
     for f in files:
         m = re.search(r"(\d{4}-\d{2}-\d{2})", Path(f).name)
         if not m:
             continue
         date_str = m.group(1)
+        if only_dates is not None:
+            if date_str not in only_dates:
+                continue
+        elif min_date and date_str < min_date:
+            continue
         df = _read_csv(f)
         if df.empty:
             continue
+        processed_files += 1
         code_col = _pick_col(df, ["股票代码", "code", "代码"])
         name_col = _pick_col(df, ["股票简称", "股票名称", "name"])
         if not code_col:
@@ -194,7 +202,7 @@ def _collect(raw_dir, ths_limit_dir):
     if not down.empty:
         down = down.drop_duplicates(["股票代码", "跌停日期"], keep="last")
         down = down.sort_values(["股票代码", "跌停日期"], ascending=[True, False]).reset_index(drop=True)
-    return up, down, len(files)
+    return up, down, processed_files
 
 
 def _build_latest(long_df, date_col, reason_col, board_col, hist_cols, latest_cols,
@@ -226,10 +234,72 @@ def _build_latest(long_df, date_col, reason_col, board_col, hist_cols, latest_co
     return out
 
 
-def build(raw_dir, out_dir, ths_limit_dir, write_readme=True):
+def _merge_history(old_df, new_df, date_col, cols):
+    """用本次处理的日期数据替换旧表中同日期行，再按 (code, date) 去重并排序。"""
+    parts = []
+    if old_df is not None and not old_df.empty:
+        old = old_df.copy()
+        for c in cols:
+            if c not in old.columns:
+                old[c] = ""
+        old = old[cols]
+        if new_df is not None and not new_df.empty:
+            dates = set(new_df[date_col].dropna().astype(str).tolist())
+            if dates:
+                old = old[~old[date_col].astype(str).isin(dates)]
+        parts.append(old)
+    if new_df is not None and not new_df.empty:
+        parts.append(new_df[cols])
+    if not parts:
+        return pd.DataFrame(columns=cols)
+    out = pd.concat(parts, ignore_index=True)
+    out = out.drop_duplicates(["股票代码", date_col], keep="last")
+    return out.sort_values(["股票代码", date_col], ascending=[True, False]).reset_index(drop=True)
+
+
+def build(raw_dir, out_dir, ths_limit_dir, write_readme=True, full=False, dates=None):
     raw_dir, out_dir = Path(raw_dir), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    up, down, n_files = _collect(raw_dir, Path(ths_limit_dir) if ths_limit_dir else None)
+    hist_up_path = out_dir / "涨停原因历史.csv"
+    hist_down_path = out_dir / "跌停原因历史.csv"
+    old_up, old_down = None, None
+    mode = "full" if full else "incremental"
+    only_dates = None
+    min_date = None
+    if not full:
+        has_hist = hist_up_path.exists() or hist_down_path.exists()
+        if has_hist:
+            old_up = pd.read_csv(hist_up_path, dtype=str, encoding="utf-8-sig") if hist_up_path.exists() else pd.DataFrame(columns=UP_HISTORY_COLS)
+            old_down = pd.read_csv(hist_down_path, dtype=str, encoding="utf-8-sig") if hist_down_path.exists() else pd.DataFrame(columns=DOWN_HISTORY_COLS)
+        if dates:
+            only_dates = set(dates)
+            mode = "dates:" + ",".join(sorted(only_dates))
+            if not has_hist:
+                old_up, old_down = None, None
+        else:
+            if has_hist:
+                max_dates = []
+                if old_up is not None and not old_up.empty and "涨停日期" in old_up.columns:
+                    max_dates.append(str(old_up["涨停日期"].max()))
+                if old_down is not None and not old_down.empty and "跌停日期" in old_down.columns:
+                    max_dates.append(str(old_down["跌停日期"].max()))
+                if max_dates:
+                    min_date = max(max_dates)
+                else:
+                    full = True
+                    mode = "full"
+            else:
+                full = True
+                mode = "full"
+    if full:
+        old_up, old_down = None, None
+    up_new, down_new, n_files = _collect(raw_dir, Path(ths_limit_dir) if ths_limit_dir else None,
+                                         min_date=min_date, only_dates=only_dates)
+    if full:
+        up, down = up_new, down_new
+    else:
+        up = _merge_history(old_up, up_new, "涨停日期", UP_HISTORY_COLS)
+        down = _merge_history(old_down, down_new, "跌停日期", DOWN_HISTORY_COLS)
     up_latest = _build_latest(
         up, "涨停日期", "涨停原因", "连续涨停天数", UP_HISTORY_COLS, UP_LATEST_COLS,
         "最近涨停日", "最近涨停原因", "最近连板数", "涨停次数", "全部涨停原因",
@@ -245,7 +315,10 @@ def build(raw_dir, out_dir, ths_limit_dir, write_readme=True):
     if write_readme and README_SRC.exists():
         shutil.copyfile(README_SRC, out_dir / "README.md")
     return {
+        "mode": mode,
+        "min_date": min_date or "",
         "raw_files": n_files,
+        "new_up": len(up_new), "new_down": len(down_new),
         "up_history": len(up), "up_stocks": len(up_latest),
         "down_history": len(down), "down_stocks": len(down_latest),
         "up_range": (up["涨停日期"].min(), up["涨停日期"].max()) if not up.empty else ("", ""),
@@ -259,11 +332,16 @@ def main():
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
     ap.add_argument("--ths-limit-dir", default=str(DEFAULT_THS_LIMIT_DIR))
     ap.add_argument("--no-readme", action="store_true")
+    ap.add_argument("--full", action="store_true", help="全量重读全部 raw 重建（首次/校验用）")
+    ap.add_argument("--dates", default="", help="只重算指定日期，逗号分隔，如 2026-12-31,2026-12-30")
     args = ap.parse_args()
-    stat = build(args.raw_dir, args.out_dir, args.ths_limit_dir, write_readme=not args.no_readme)
+    dates = [d.strip() for d in str(args.dates or "").split(",") if d.strip()]
+    stat = build(args.raw_dir, args.out_dir, args.ths_limit_dir,
+                 write_readme=not args.no_readme, full=args.full, dates=dates)
     print(
-        f"[limit-reason] raw_files={stat['raw_files']} "
-        f"涨停={stat['up_history']}行/{stat['up_stocks']}只 {stat['up_range'][0]}~{stat['up_range'][1]} "
+        f"[limit-reason] mode={stat['mode']} raw_files={stat['raw_files']} min_date={stat['min_date'] or '-'} "
+        f"new_up={stat['new_up']} new_down={stat['new_down']} | "
+        f"涨停={stat['up_history']}行/{stat['up_stocks']}只 {stat['up_range'][0]}~{stat['up_range'][1]} | "
         f"跌停={stat['down_history']}行/{stat['down_stocks']}只 {stat['down_range'][0]}~{stat['down_range'][1]}"
     )
 
