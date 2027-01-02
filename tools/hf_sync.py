@@ -206,35 +206,33 @@ def ensure_concept():
     return path
 
 
-_metadata_cache = {}
+_metadata_cache = {}      # name -> 上次成功刷新时间戳
 _metadata_neg = {}
 
 
-def ensure_metadata(name: str):
-    """进程首次读取时从 HF 拉取 metadata/<name> 到 data/metadata/<name>。
+def ensure_metadata(name: str, max_age: int = 300):
+    """按需刷新 HF metadata/<name> 到 data/metadata/<name>。
 
-    与所属概念相同：每次进程启动首次调用会刷新一次远端副本；失败时保留并返回本地缓存。
+    每 max_age 秒最多刷新一次（与页面 cache_data TTL 对齐），失败时保留并返回本地缓存；
     用于 mobile 读取 涨停原因最近.csv / 跌停原因最近.csv 等最终派生表。
     """
     name = str(name or '').lstrip('/')
     if not name or '/' in name:
         return None
     cache = DATA_ROOT / 'metadata' / name
-    if _metadata_cache.get(name):
-        return cache if cache.exists() and cache.stat().st_size > 0 else None
+    last_ok = _metadata_cache.get(name)
+    if last_ok and time.time() - last_ok < max_age and cache.exists() and cache.stat().st_size > 0:
+        return cache
     if time.time() < _metadata_neg.get(name, 0):
         return cache if cache.exists() and cache.stat().st_size > 0 else None
     rel = f'metadata/{name}'
     url = f'{HF_ENDPOINT}/datasets/{HF_DATASET}/resolve/main/{urllib.parse.quote(rel, safe="/")}?download=true'
     ok = _fetch_to_file(url, cache, timeout=30, retries=1)
     if ok and cache.exists() and cache.stat().st_size > 0:
-        _metadata_cache[name] = True
+        _metadata_cache[name] = time.time()
         return cache
     _metadata_neg[name] = time.time() + _NEGATIVE_TTL
-    if cache.exists() and cache.stat().st_size > 0:
-        _metadata_cache[name] = True
-        return cache
-    return None
+    return cache if cache.exists() and cache.stat().st_size > 0 else None
 
 
 def DATA_DIR_EXISTS() -> bool:
