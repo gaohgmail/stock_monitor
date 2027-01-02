@@ -67,6 +67,9 @@ jobs:
           PYTHONPATH: /home/runner/.local/lib/python3.10/site-packages
         run: python main.py
 
+      - name: Build limit reason history tables
+        run: python scripts/build_limit_reason_tables.py
+
       - name: Push new data to HF data repo
         run: |
           set -e

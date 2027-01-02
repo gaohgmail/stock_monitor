@@ -31,7 +31,7 @@ HF_DATASET = os.environ.get('HF_DATASET', 'GAOH17/stock-monitor-data')
 HF_ENDPOINT = (os.environ.get('HF_ENDPOINT') or 'https://huggingface.co').rstrip('/')
 
 # 允许按需拉取的 data 子目录（与 HF 仓库目录结构一致）
-_ALLOWED_PREFIXES = ('raw/', '同花顺所属概念更新/', '情绪总表历史版本/')
+_ALLOWED_PREFIXES = ('raw/', '同花顺所属概念更新/', '情绪总表历史版本/', 'metadata/')
 
 _lock = threading.Lock()
 _negative = {}             # 远端暂不存在的相对路径 -> 过期时间戳（允许盘中稍后重试）
@@ -204,6 +204,37 @@ def ensure_concept():
             logger.warning('[hf_sync] 所属概念数据不可用：HF 拉取失败且本地无旧副本')
     _concept_cache.update(checked=True, path=path)
     return path
+
+
+_metadata_cache = {}
+_metadata_neg = {}
+
+
+def ensure_metadata(name: str):
+    """进程首次读取时从 HF 拉取 metadata/<name> 到 data/metadata/<name>。
+
+    与所属概念相同：每次进程启动首次调用会刷新一次远端副本；失败时保留并返回本地缓存。
+    用于 mobile 读取 涨停原因最近.csv / 跌停原因最近.csv 等最终派生表。
+    """
+    name = str(name or '').lstrip('/')
+    if not name or '/' in name:
+        return None
+    cache = DATA_ROOT / 'metadata' / name
+    if _metadata_cache.get(name):
+        return cache if cache.exists() and cache.stat().st_size > 0 else None
+    if time.time() < _metadata_neg.get(name, 0):
+        return cache if cache.exists() and cache.stat().st_size > 0 else None
+    rel = f'metadata/{name}'
+    url = f'{HF_ENDPOINT}/datasets/{HF_DATASET}/resolve/main/{urllib.parse.quote(rel, safe="/")}?download=true'
+    ok = _fetch_to_file(url, cache, timeout=30, retries=1)
+    if ok and cache.exists() and cache.stat().st_size > 0:
+        _metadata_cache[name] = True
+        return cache
+    _metadata_neg[name] = time.time() + _NEGATIVE_TTL
+    if cache.exists() and cache.stat().st_size > 0:
+        _metadata_cache[name] = True
+        return cache
+    return None
 
 
 def DATA_DIR_EXISTS() -> bool:

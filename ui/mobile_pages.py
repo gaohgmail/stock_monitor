@@ -372,9 +372,44 @@ def load_stock_limit_reasons(date_str):
             reason = str(r.get("涨停原因类别") or "").strip()
             if reason.lower() == "nan":
                 reason = ""
+            down_reason = str(r.get("跌停原因类型") or "").strip()
+            if down_reason.lower() == "nan":
+                down_reason = ""
             out[m.group(0)] = {
                 "status": str(r.get("涨跌停") or "").strip(),
                 "reason": reason,
+                "down_reason": down_reason,
+            }
+    except Exception:
+        pass
+    return out
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def load_latest_reason_map(kind="涨停"):
+    """读取 HF metadata/{kind}原因最近.csv，返回 6 位代码 -> 最近原因信息。"""
+    filename = f"{kind}原因最近.csv"
+    out = {}
+    try:
+        from tools.config import DATA_DIR
+        from tools.hf_sync import ensure_metadata
+        from tools.utils import safe_read_csv
+        path = ensure_metadata(filename)
+        if path is None:
+            path = DATA_DIR.parent / "metadata" / filename
+        df = safe_read_csv(path)
+        if df is None or df.empty or "股票代码" not in df.columns:
+            return out
+        for _, r in df.iterrows():
+            m = re.search(r"\d+", str(r.get("股票代码") or ""))
+            if not m:
+                continue
+            code = m.group(0).zfill(6)[-6:]
+            out[code] = {
+                "date": str(r.get(f"最近{kind}日") or "").strip(),
+                "reason": str(r.get(f"最近{kind}原因") or "").strip(),
+                "count": _intval(r.get(f"{kind}次数")),
+                "all_reasons": str(r.get(f"全部{kind}原因") or "").strip(),
             }
     except Exception:
         pass
@@ -1554,10 +1589,11 @@ def _daily_kline_svg(r):
     )
 
 
-def _stock_cards(df, board, limit_reasons=None):
+def _stock_cards(df, board, limit_reasons=None, history_latest=None):
     if df is None or df.empty:
         return '<div class="m-empty">没有符合条件的个股</div>'
     limit_reasons = limit_reasons or {}
+    history_latest = history_latest or {}
     out = ['<div class="m-list">']
     for _, r in df.iterrows():
         rank = _intval(r.get("_rank"))
@@ -1617,12 +1653,35 @@ def _stock_cards(df, board, limit_reasons=None):
         info = limit_reasons.get(code) or {}
         status = str(info.get("status") or "")
         reason = str(info.get("reason") or "")
-        if status == "涨停" and reason:
-            reason_html = f'<div class="m-reason"><span class="m-tag m-tag-red">涨停原因</span> {_e(reason)}</div>'
-        elif status == "涨停":
-            reason_html = '<div class="m-reason"><span class="m-tag m-tag-red">涨停</span> 涨停原因：—</div>'
+        down_reason = str(info.get("down_reason") or "")
+        if status == "涨停":
+            if reason:
+                reason_html = f'<div class="m-reason"><span class="m-tag m-tag-red">涨停原因</span> {_e(reason)}</div>'
+            else:
+                reason_html = '<div class="m-reason"><span class="m-tag m-tag-red">涨停</span> 涨停原因：—</div>'
+        elif status == "跌停":
+            if down_reason:
+                reason_html = f'<div class="m-reason"><span class="m-tag m-tag-green">跌停原因</span> {_e(down_reason)}</div>'
+            else:
+                reason_html = '<div class="m-reason"><span class="m-tag m-tag-green">跌停</span> 跌停原因：—</div>'
         else:
-            reason_html = '<div class="m-reason m-reason-muted">涨停原因：—</div>'
+            hist = history_latest.get(code) or {}
+            hist_date = str(hist.get("date") or "").strip()
+            hist_reason = str(hist.get("reason") or "").strip()
+            hist_count = _intval(hist.get("count"))
+            if hist_date:
+                short_date = hist_date[5:] if len(hist_date) >= 10 else hist_date
+                tag_text = f"最近涨停 {short_date}"
+                if hist_count > 1:
+                    tag_text += f" · {hist_count}次"
+                if hist_reason:
+                    reason_html = (f'<div class="m-reason m-reason-muted">'
+                                   f'<span class="m-tag">{_e(tag_text)}</span> {_e(hist_reason)}</div>')
+                else:
+                    reason_html = (f'<div class="m-reason m-reason-muted">'
+                                   f'<span class="m-tag">{_e(tag_text)}</span> 涨停原因：—</div>')
+            else:
+                reason_html = '<div class="m-reason m-reason-muted">涨停原因：—</div>'
         out.append(
             '<div class="m-stock">'
             '<div class="m-stock-top">'
@@ -1645,9 +1704,11 @@ def render_stock(date_str):
         _empty(f"{date_str} 暂无收盘行情数据")
         return
 
-    with st.spinner("正在读取当日涨停原因..."):
+    with st.spinner("正在读取当日涨跌停原因..."):
         limit_reasons = load_stock_limit_reasons(date_str)
-    st.caption(f"数据源：HuggingFace raw · {date_str} 收盘行情与涨跌停原因")
+    with st.spinner("正在读取历史涨停原因..."):
+        history_latest = load_latest_reason_map("涨停")
+    st.caption(f"数据源：HuggingFace raw · {date_str} 收盘行情/涨跌停 + metadata 历史涨停原因")
     _section("市场概况", "全市场收盘行情 · 涨跌、量能与集中度")
     _grid(_stock_summary_cards(m))
     st.markdown(_stock_distribution_html(m), unsafe_allow_html=True)
@@ -1691,7 +1752,7 @@ def render_stock(date_str):
     sig = (f"{date_str}|stock|{board}|{'st' if exclude_st else 'all'}|"
            f"{'bj' if exclude_bj else 'all'}|{str(q or '').strip()}")
     _paged_stock_list(
-        view, lambda d: _stock_cards(d, board, limit_reasons), sig,
+        view, lambda d: _stock_cards(d, board, limit_reasons, history_latest), sig,
         "mob_stock_list", "没有符合条件的个股", batch=15,
     )
 
