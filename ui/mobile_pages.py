@@ -386,20 +386,24 @@ def load_stock_limit_reasons(date_str):
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def load_latest_reason_map(kind="涨停"):
-    """读取 HF metadata/{kind}原因最近.csv，返回 6 位代码 -> 最近原因信息。"""
+def load_latest_reason_payload(kind="涨停"):
+    """读取 HF metadata/{kind}原因最近.csv，返回 (映射, 状态说明)。"""
     filename = f"{kind}原因最近.csv"
     out = {}
     try:
         from tools.config import DATA_DIR
-        from tools.hf_sync import ensure_metadata
+        from tools.hf_sync import ensure_metadata, metadata_status
         from tools.utils import safe_read_csv
         path = ensure_metadata(filename)
         if path is None:
-            path = DATA_DIR.parent / "metadata" / filename
+            return out, f"未取到 HF metadata/{filename}（{metadata_status(filename) or 'download failed'}）"
         df = safe_read_csv(path)
         if df is None or df.empty or "股票代码" not in df.columns:
-            return out
+            try:
+                size = path.stat().st_size if path.exists() else 0
+            except Exception:
+                size = -1
+            return out, f"CSV 读取为空或缺少股票代码（{filename}, {size}B）"
         for _, r in df.iterrows():
             m = re.search(r"\d+", str(r.get("股票代码") or ""))
             if not m:
@@ -411,9 +415,13 @@ def load_latest_reason_map(kind="涨停"):
                 "count": _intval(r.get(f"{kind}次数")),
                 "all_reasons": str(r.get(f"全部{kind}原因") or "").strip(),
             }
-    except Exception:
-        pass
-    return out
+        return out, f"ok {len(out)}只"
+    except Exception as e:
+        return out, f"{type(e).__name__}: {str(e)[:80]}"
+
+
+def load_latest_reason_map(kind="涨停"):
+    return load_latest_reason_payload(kind)[0]
 
 
 # ==================== 总览 ====================
@@ -1707,8 +1715,11 @@ def render_stock(date_str):
     with st.spinner("正在读取当日涨跌停原因..."):
         limit_reasons = load_stock_limit_reasons(date_str)
     with st.spinner("正在读取历史涨停原因..."):
-        history_latest = load_latest_reason_map("涨停")
-    hist_note = f"历史涨停原因表已加载 {len(history_latest)} 只曾涨停股" if history_latest else "历史涨停原因表未加载（将只显示当日涨跌停原因）"
+        history_latest, hist_status = load_latest_reason_payload("涨停")
+    if history_latest:
+        hist_note = f"历史涨停原因表已加载 {len(history_latest)} 只曾涨停股"
+    else:
+        hist_note = f"历史涨停原因表未加载：{hist_status}"
     st.caption(f"数据源：HuggingFace raw · {date_str} 收盘行情/涨跌停 + metadata 历史涨停原因（{hist_note}）")
     _section("市场概况", "全市场收盘行情 · 涨跌、量能与集中度")
     _grid(_stock_summary_cards(m))

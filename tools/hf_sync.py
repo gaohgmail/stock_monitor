@@ -38,6 +38,7 @@ _negative = {}             # 远端暂不存在的相对路径 -> 过期时间�
 _NEGATIVE_TTL = 60         # 404/失败只缓存 60 秒，避免盘中文件刚生成却被永久拉黑
 _siblings_cache = {'ts': 0.0, 'files': None}
 _SIBLINGS_TTL = 600        # 远端文件清单缓存 10 分钟
+_LAST_FETCH_ERROR = {}
 
 
 def _headers():
@@ -82,6 +83,7 @@ def _fetch_to_file(url: str, dest: Path, timeout: int = 30, retries: int = 2) ->
                 last_err = 'empty body'
                 continue
             os.replace(tmp, dest)
+            _LAST_FETCH_ERROR.pop(str(dest), None)
             return True
         except urllib.error.HTTPError as e:
             last_err = f'HTTP {e.code}'
@@ -94,6 +96,7 @@ def _fetch_to_file(url: str, dest: Path, timeout: int = 30, retries: int = 2) ->
         tmp.unlink(missing_ok=True)
     except Exception:
         pass
+    _LAST_FETCH_ERROR[str(dest)] = str(last_err or 'unknown')
     logger.warning(f'[hf_sync] 拉取失败 {url}: {last_err}')
     return False
 
@@ -208,13 +211,18 @@ def ensure_concept():
 
 _metadata_cache = {}      # name -> 上次成功刷新时间戳
 _metadata_neg = {}
+_metadata_status = {}
+
+
+def metadata_status(name: str) -> str:
+    return _metadata_status.get(str(name or ''), '')
 
 
 def ensure_metadata(name: str, max_age: int = 300):
     """按需刷新 HF metadata/<name> 到 data/metadata/<name>。
 
     每 max_age 秒最多刷新一次（与页面 cache_data TTL 对齐），失败时保留并返回本地缓存；
-    用于 mobile 读取 涨停原因最近.csv / 跌停原因最近.csv 等最终派生表。
+    优先使用与 raw 相同的 resolve URL（不带 query），主域名失败时回退 huggingface.co 直连。
     """
     name = str(name or '').lstrip('/')
     if not name or '/' in name:
@@ -226,12 +234,22 @@ def ensure_metadata(name: str, max_age: int = 300):
     if time.time() < _metadata_neg.get(name, 0):
         return cache if cache.exists() and cache.stat().st_size > 0 else None
     rel = f'metadata/{name}'
-    url = f'{HF_ENDPOINT}/datasets/{HF_DATASET}/resolve/main/{urllib.parse.quote(rel, safe="/")}?download=true'
-    ok = _fetch_to_file(url, cache, timeout=30, retries=1)
+    quoted = urllib.parse.quote(rel, safe='/')
+    bases = [HF_ENDPOINT]
+    if HF_ENDPOINT.rstrip('/') != 'https://huggingface.co':
+        bases.append('https://huggingface.co')
+    ok = False
+    for base in bases:
+        url = f'{base.rstrip("/")}/datasets/{HF_DATASET}/resolve/main/{quoted}'
+        ok = _fetch_to_file(url, cache, timeout=45, retries=1)
+        if ok:
+            break
     if ok and cache.exists() and cache.stat().st_size > 0:
         _metadata_cache[name] = time.time()
+        _metadata_status[name] = 'ok'
         return cache
     _metadata_neg[name] = time.time() + _NEGATIVE_TTL
+    _metadata_status[name] = _LAST_FETCH_ERROR.get(str(cache), 'download failed')
     return cache if cache.exists() and cache.stat().st_size > 0 else None
 
 
