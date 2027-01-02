@@ -6,6 +6,7 @@ GitHub 仓库只放代码；页面按手机单列卡片布局，不依赖桌面�
 """
 import html
 import io
+import json
 import re
 import urllib.parse
 import urllib.request
@@ -477,6 +478,38 @@ def load_latest_reason_payload(kind="涨停", date_str=""):
 
 def load_latest_reason_map(kind="涨停", date_str=""):
     return load_latest_reason_payload(kind, date_str)[0]
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def load_limit_reason_history():
+    """读取 HF metadata/涨停原因历史.csv（逐日涨停原因总表）。"""
+    from modules.limit_research import HIST_COLS, clean_history
+    try:
+        from tools.hf_sync import ensure_metadata, metadata_status
+        from tools.utils import safe_read_csv
+        path = ensure_metadata("涨停原因历史.csv", max_age=120)
+        if path is None:
+            return clean_history(None), f"未加载（{metadata_status('涨停原因历史.csv') or 'download failed'}）"
+        df = safe_read_csv(path)
+        if df is None or df.empty or "股票代码" not in df.columns:
+            return clean_history(None), "CSV 为空或缺少股票代码"
+        return clean_history(df), f"ok {len(df)}行"
+    except Exception as e:
+        return clean_history(None), f"{type(e).__name__}: {str(e)[:80]}"
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def load_limit_research(date_str, exclude_st=False):
+    """涨停页研究数据：原因结构/扩散、分市场、连板高度、涨停基因。"""
+    from modules.limit_research import build_research
+    history, hist_status = load_limit_reason_history()
+    data = load_limit(date_str, exclude_st)
+    close_df = data.get("close")
+    if close_df is None:
+        close_df = pd.DataFrame()
+    res = build_research(history, close_df, date_str, exclude_st=exclude_st)
+    res["history_status"] = hist_status
+    return res
 
 
 # ==================== 总览 ====================
@@ -1088,6 +1121,401 @@ def _paged_stock_list(df, render_fn, sig, state_prefix, empty_text, batch=20):
         st.caption(f"已显示全部 {len(df)} 只")
 
 
+def _limit_height_chart_html(rows):
+    """原生 HTML/CSS 交互柱图：近60日最高连板，点击柱子看当日梯队（无缩放控件）。"""
+    data_json = json.dumps(rows, ensure_ascii=False).replace("</", "<\\/")
+    tpl = r"""<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#0f172a}
+.hl-wrap{background:#fff;border:1px solid #e8edf5;border-radius:16px;padding:8px 8px 7px;box-shadow:0 2px 8px rgba(15,23,42,.04)}
+.hl-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;color:#94a3b8;padding:0 2px 4px}
+.hl-head b{font-size:11px;color:#475569;font-weight:700}
+.hl-scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding:0 0 2px}
+.hl-bars{display:flex;align-items:flex-end;gap:4px;height:118px;padding:2px 2px 0;min-width:max-content}
+.hl-col{flex:0 0 14px;width:14px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer;position:relative;border-radius:5px 5px 0 0}
+.hl-num{font-size:9px;line-height:11px;color:#64748b;margin-bottom:1px;font-weight:600}
+.hl-bar{width:10px;border-radius:4px 4px 0 0;background:#fca5a5;min-height:4px;transition:background .15s}
+.hl-col.mid .hl-bar{background:#f87171}
+.hl-col.hot .hl-bar{background:#ef4444}
+.hl-col.sel .hl-num{color:#b91c1c;font-weight:800}
+.hl-col.sel .hl-bar{background:#b91c1c;box-shadow:0 0 0 2px rgba(185,28,28,.15)}
+.hl-col .hl-tick{font-size:8px;color:#94a3b8;height:10px;line-height:10px;white-space:nowrap;visibility:hidden}
+.hl-col.show-tick .hl-tick{visibility:visible}
+.hl-detail{margin-top:6px;background:#f8fafc;border-radius:10px;padding:7px 9px;min-height:64px}
+.hl-d-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hl-d-date{font-size:11px;font-weight:800;color:#334155}
+.hl-d-board{font-size:11px;color:#b91c1c;font-weight:800;white-space:nowrap}
+.hl-d-mid{display:flex;flex-wrap:wrap;gap:3px 9px;font-size:10px;color:#64748b;margin-top:3px}
+.hl-d-bot{font-size:10px;color:#475569;margin-top:4px;line-height:1.45;word-break:break-word}
+.hl-d-bot b{color:#0f172a}
+</style></head>
+<body><div class="hl-wrap">
+  <div class="hl-head"><b>近60日最高连板高度</b><span>点击柱子看当日梯队 · 左右滑动</span></div>
+  <div class="hl-scroll" id="hl-scroll"><div class="hl-bars" id="hl-bars"></div></div>
+  <div class="hl-detail" id="hl-detail"></div>
+</div>
+<script>
+const DATA = __DATA__;
+const barsEl = document.getElementById('hl-bars');
+const detailEl = document.getElementById('hl-detail');
+const scrollEl = document.getElementById('hl-scroll');
+const maxV = Math.max.apply(null, DATA.map(d => d.max_board).concat([1]));
+const SHOW_TICKS = 6;
+DATA.forEach((d, i) => {
+  const col = document.createElement('div');
+  let cls = 'hl-col';
+  if (d.max_board >= 5) cls += ' hot';
+  else if (d.max_board >= 3) cls += ' mid';
+  if (i % Math.max(1, Math.ceil(DATA.length / SHOW_TICKS)) === 0 || i === DATA.length - 1) cls += ' show-tick';
+  col.className = cls;
+  col.title = d.date + ' · 最高' + d.max_board + '板 · 涨停' + d.total + '只';
+  const h = Math.max(6, Math.round(92 * d.max_board / maxV));
+  col.innerHTML = '<div class="hl-num">' + d.max_board + '</div><div class="hl-bar" style="height:' + h + 'px"></div><div class="hl-tick">' + d.date.slice(5) + '</div>';
+  col.addEventListener('click', () => selectBar(i));
+  barsEl.appendChild(col);
+});
+function selectBar(i) {
+  const d = DATA[i];
+  if (!d) return;
+  barsEl.querySelectorAll('.hl-col').forEach((el, idx) => el.classList.toggle('sel', idx === i));
+  const topReason = String(d.top_reason || d.top_name || '').replace(/</g, '&lt;');
+  detailEl.innerHTML =
+    '<div class="hl-d-top"><span class="hl-d-date">' + d.date + '</span>' +
+    '<span class="hl-d-board">最高 ' + d.max_board + ' 板 · 涨停 ' + d.total + ' 只</span></div>' +
+    '<div class="hl-d-mid"><span>首板 ' + d.first + '</span><span>2板 ' + d.two + '</span><span>3板+ ' + d.three_plus + '</span></div>' +
+    '<div class="hl-d-bot">最高标：<b>' + (d.top_name || '—') + '</b>(' + (d.top_code || '—') + ') ' + (topReason || '—') + '</div>';
+}
+if (DATA.length) {
+  selectBar(DATA.length - 1);
+  requestAnimationFrame(() => { try { scrollEl.scrollLeft = scrollEl.scrollWidth; } catch(e) {} });
+}
+</script></body></html>"""
+    return tpl.replace("__DATA__", data_json)
+
+
+def _render_limit_height(research):
+    rows = research.get("height") or []
+    if not rows:
+        return
+    _section("连板高度趋势", "近60个交易日 · 最高连板高度 · 点击柱子看当日梯队")
+    st.iframe(_limit_height_chart_html(rows), height=234)
+
+
+def _render_limit_reason(research, date_str):
+    struct = research.get("reason_struct") or {}
+    if not struct:
+        _section("涨停原因结构", "当日涨停原因拆分标签")
+        _empty("暂无当日涨停原因数据")
+        return
+    _section("涨停原因结构", f"当日涨停 {struct.get('total', 0)} 只 · 原因按 + 拆标签去重")
+    cards = [
+        _card(
+            "原因集中度 CR3", _pct(struct.get("cr3", 0) * 100, 1),
+            f"CR1 {_pct(struct.get('cr1', 0) * 100, 1)} · 前3标签覆盖股数/涨停股",
+        ),
+        _card(
+            "原因标签数", _num(struct.get("n_tags", 0), 0, "个"),
+            "当日涨停原因拆分去重",
+        ),
+        _card(
+            "30日新标签", _num(struct.get("new_count", 0), 0, "个"),
+            "前30个交易日未出现",
+        ),
+        _card(
+            "主线标签", _e(struct.get("main_tag") or "—"),
+            f"{_num(struct.get('main_count', 0), 0, '只')} · 覆盖 {_pct(struct.get('main_share', 0) * 100, 1)}",
+        ),
+    ]
+    _grid(cards)
+    tags = struct.get("tags") or []
+    if tags:
+        cls_map = {"新": "m-chip-red", "持续": "m-chip-muted", "收缩": "m-chip-green"}
+
+        def chips_html(items):
+            out = []
+            for t in items:
+                css = cls_map.get(t.get("status"), "m-chip-muted")
+                status = t.get("status") if t.get("status") not in ("", "—", None) else ""
+                suffix = f" · {status}" if status else ""
+                out.append(
+                    f'<span class="m-chip {css}">{_e(t.get("tag"))} '
+                    f'<b>{_intval(t.get("count"))}只</b>{_e(suffix)}</span>'
+                )
+            return '<div class="m-chips">' + ''.join(out) + '</div>'
+
+        st.markdown(chips_html(tags[:8]), unsafe_allow_html=True)
+        if len(tags) > 8:
+            with st.expander(f"全部原因标签（{len(tags)} 个）"):
+                st.markdown(chips_html(tags[8:]), unsafe_allow_html=True)
+        st.caption("新=前30交易日未出现；收缩=前30日出现≥3日且今日家数低于前5日均值60%；其余为持续")
+
+    win_label = st.segmented_control(
+        "扩散窗口", ["5日", "10日", "20日"], default="5日",
+        key="mob_zt_diff_win", label_visibility="collapsed",
+    ) or "5日"
+    win = win_label.replace("日", "")
+    rows = (research.get("diffusion") or {}).get(win) or []
+    _section("原因扩散榜", f"当日家数 vs 前{win}个交易日均值 · Top8")
+    if not rows:
+        _empty("暂无原因扩散统计（需要历史涨停表）")
+        return
+
+    max_cnt = max([_intval(x.get("count")) for x in rows] or [1])
+
+    def diff_row_html(r):
+        cnt = _intval(r.get("count"))
+        width = max(4, int(cnt / max_cnt * 100)) if max_cnt else 0
+        delta = r.get("delta")
+        delta_txt = "新出现" if delta is None else f"{delta:+.0f}%"
+        stage = str(r.get("stage") or "")
+        stage_cls = "m-tag-red" if stage in ("扩散", "新") else ("m-tag-green" if stage == "收缩" else "")
+        first = r.get("first_ratio")
+        first_txt = f"{first * 100:.0f}%" if first is not None else "—"
+        return (
+            '<div class="m-bar-row">'
+            '<div class="m-bar-label">'
+            f'<span>{_e(r.get("tag"))} <span class="m-tag {stage_cls}">{_e(stage)}</span></span>'
+            f'<span class="m-bar-num">{cnt}只 · {_e(delta_txt)}</span>'
+            '</div>'
+            f'<div class="m-bar-track"><div class="m-bar-fill" style="width:{width}%;background:linear-gradient(90deg,#fca5a5,#dc2626)"></div></div>'
+            f'<div class="m-bar-sub">前{win}日均值 {_num(r.get("avg"), 1)}只 · 首板占比 {_e(first_txt)} · 最高 {_intval(r.get("max_board"))} 板</div>'
+            '</div>'
+        )
+
+    st.markdown('<div class="m-bars">' + ''.join(diff_row_html(r) for r in rows[:8]) + '</div>',
+                unsafe_allow_html=True)
+    if len(rows) > 8:
+        with st.expander(f"查看全部原因扩散（{len(rows)} 个）"):
+            st.markdown('<div class="m-bars">' + ''.join(diff_row_html(r) for r in rows[8:]) + '</div>',
+                        unsafe_allow_html=True)
+
+
+def _render_limit_market(research, date_str):
+    mkt = research.get("market") or {}
+    rows = mkt.get("rows") or []
+    if not rows:
+        return
+    _section("分市场结构", "按代码划分 · 今日涨停数与近5日占比变化")
+    head = (
+        '<div class="m-mkt-row m-mkt-head">'
+        '<span>市场</span><span>涨停</span><span>最高</span><span>首板</span>'
+        '<span>今日占比 / 5日Δ</span></div>'
+    )
+    body = []
+    for r in rows:
+        delta = r.get("delta")
+        if delta is None:
+            d_cls, d_txt = "flat", "—"
+        elif delta > 0:
+            d_cls, d_txt = "up", f"+{delta:.1f}pp"
+        elif delta < 0:
+            d_cls, d_txt = "down", f"{delta:.1f}pp"
+        else:
+            d_cls, d_txt = "flat", "0.0pp"
+        first = r.get("first_ratio")
+        first_txt = f"{first * 100:.0f}%" if first is not None else "—"
+        body.append(
+            '<div class="m-mkt-row">'
+            f'<span class="m-mkt-name">{_e(r.get("market"))}</span>'
+            f'<span>{_intval(r.get("count"))}</span>'
+            f'<span>{_intval(r.get("max_board"))}板</span>'
+            f'<span>{_e(first_txt)}</span>'
+            f'<span class="m-mkt-share"><b>{_num(r.get("today_share"), 1)}%</b>'
+            f'<i class="{d_cls}">{_e(d_txt)}</i></span>'
+            '</div>'
+        )
+    st.markdown('<div class="m-info-card">' + head + ''.join(body) + '</div>', unsafe_allow_html=True)
+    if mkt.get("stage_note"):
+        st.caption(mkt.get("stage_note"))
+    trend = mkt.get("trend") or []
+    if not trend:
+        return
+    colors = {"主板": "#60a5fa", "创业板": "#f97316", "科创板": "#a78bfa", "北交所": "#2dd4bf"}
+    legend = ''.join(
+        f'<span><i class="m-mkt-dot" style="background:{colors[m]}"></i>{m}</span>'
+        for m in ("主板", "创业板", "科创板", "北交所")
+    )
+    cols = []
+    n = len(trend)
+    for i, d in enumerate(trend):
+        shares = d.get("shares") or {}
+        counts = d.get("counts") or {}
+        segs = ''.join(
+            f'<span class="m-share-seg" style="height:{max(0.0, float(shares.get(m, 0))):.1f}%;background:{colors[m]}"></span>'
+            for m in ("主板", "创业板", "科创板", "北交所")
+        )
+        tip = f"{d.get('date')} 涨停{d.get('total', 0)}只 · " + " / ".join(
+            f"{m}{(_intval(counts.get(m)))}只" for m in ("主板", "创业板", "科创板", "北交所")
+        )
+        label = str(d.get("date") or "")[5:] if (i % 5 == 0 or i == n - 1) else ""
+        cols.append(
+            f'<div class="m-share-col" title="{_e(tip)}">'
+            f'<div class="m-share-stack">{segs}</div>'
+            f'<div class="m-share-date">{_e(label)}</div></div>'
+        )
+    st.markdown(
+        '<div class="m-sub-label">近20日市场占比</div>'
+        f'<div class="m-share-legend">{legend}</div>'
+        '<div class="m-share-chart">' + ''.join(cols) + '</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def _gene_stock_cards(df):
+    if df is None or df.empty:
+        return '<div class="m-empty">暂无涨停记录</div>'
+    out = ['<div class="m-list">']
+    for _, r in df.iterrows():
+        name = re.sub(r"\s+", "", str(r.get("股票简称") or ""))
+        code = str(r.get("股票代码") or "")
+        latest = str(r.get("涨停日期") or "")[:10]
+        short = _short_date(latest) if latest else "—"
+        all_cnt = _intval(r.get("全部次数"))
+        n60 = _intval(r.get("近60日次数"))
+        maxb = _intval(r.get("最高板"))
+        reason = str(r.get("涨停原因") or "—")
+        out.append(
+            '<div class="m-stock">'
+            '<div class="m-stock-top">'
+            f'<div><span class="m-name">{_e(name)}</span><span class="m-code">{_e(code)}</span></div>'
+            f'<div class="m-lock">全部 {all_cnt} 次</div>'
+            '</div>'
+            '<div class="m-stock-mid">'
+            f'<span>近60日 {n60} 次</span><span>最高 {maxb} 板</span><span>最近涨停 {_e(latest)}</span>'
+            '</div>'
+            f'<div class="m-reason m-reason-muted"><span class="m-tag m-tag-amber">最近涨停 {_e(short)}</span> {_e(reason)}</div>'
+            '</div>'
+        )
+    out.append("</div>")
+    return "".join(out)
+
+
+def _gene_reason_cards(df):
+    if df is None or df.empty:
+        return '<div class="m-empty">该原因暂无关联股票</div>'
+    out = ['<div class="m-list">']
+    for _, r in df.iterrows():
+        name = re.sub(r"\s+", "", str(r.get("股票简称") or ""))
+        code = str(r.get("股票代码") or "")
+        latest = str(r.get("最近涨停日") or "")[:10]
+        short = _short_date(latest) if latest else "—"
+        cnt = _intval(r.get("该原因次数"))
+        n60 = _intval(r.get("近60日次数"))
+        board = _intval(r.get("最近板数"))
+        reason = str(r.get("最近原因") or "—")
+        out.append(
+            '<div class="m-stock">'
+            '<div class="m-stock-top">'
+            f'<div><span class="m-name">{_e(name)}</span><span class="m-code">{_e(code)}</span></div>'
+            f'<div class="m-lock">该原因 {cnt} 次</div>'
+            '</div>'
+            '<div class="m-stock-mid">'
+            f'<span>近60日 {n60} 次</span><span>最近涨停 {_e(latest)}</span><span>当日 {board} 板</span>'
+            '</div>'
+            f'<div class="m-reason m-reason-muted"><span class="m-tag m-tag-amber">最近涨停 {_e(short)}</span> {_e(reason)}</div>'
+            '</div>'
+        )
+    out.append("</div>")
+    return "".join(out)
+
+
+def _render_limit_gene(research, date_str):
+    mode = st.segmented_control(
+        "涨停基因视角", ["按个股", "按原因"], default="按个股",
+        key="mob_zt_gene_mode", label_visibility="collapsed",
+    ) or "按个股"
+    if mode == "按个股":
+        gene = research.get("gene_stocks")
+        if gene is None or gene.empty:
+            _empty("暂无历史涨停数据")
+            return
+        sort_mode = st.segmented_control(
+            "个股排序", ["涨停次数", "近60日", "最新涨停"], default="涨停次数",
+            key="mob_zt_gene_sort", label_visibility="collapsed",
+        ) or "涨停次数"
+        d = gene.copy()
+        if sort_mode == "涨停次数":
+            d = d.sort_values(["全部次数", "近60日次数", "涨停日期"], ascending=[False, False, False])
+        elif sort_mode == "近60日":
+            d = d.sort_values(["近60日次数", "全部次数", "涨停日期"], ascending=[False, False, False])
+        else:
+            d = d.sort_values(["涨停日期", "全部次数"], ascending=[False, False])
+        st.caption(f"共 {len(d)} 只曾涨停股 · 排序：{sort_mode}↓ · 点击卡片看最近原因")
+        _paged_stock_list(
+            d, _gene_stock_cards, f"{date_str}|gene_stock|{sort_mode}",
+            "mob_zt_gene_stock", "暂无历史涨停数据", batch=15,
+        )
+    else:
+        summary = research.get("reason_summary")
+        tag_long = research.get("tag_long")
+        if summary is None or summary.empty:
+            _empty("暂无历史涨停原因数据")
+            return
+        reason_sort = st.segmented_control(
+            "原因排序", ["涨停次数", "最新出现"], default="涨停次数",
+            key="mob_zt_reason_sort", label_visibility="collapsed",
+        ) or "涨停次数"
+        d = summary.copy()
+        if reason_sort == "最新出现":
+            d = d.sort_values(["最近日期", "涨停次数"], ascending=[False, False])
+        else:
+            d = d.sort_values(["涨停次数", "最近日期"], ascending=[False, False])
+        options = d["标签"].astype(str).tolist()
+        today_opts = d[d["今日家数"] > 0]["标签"].astype(str).tolist() if "今日家数" in d.columns else []
+        default_tag = today_opts[0] if today_opts else (options[0] if options else "")
+        default_idx = options.index(default_tag) if default_tag in options else 0
+        sel = st.selectbox(
+            "选择原因标签", options, index=default_idx, key=f"mob_zt_reason_select_{date_str}",
+            label_visibility="collapsed",
+        )
+        row = d[d["标签"].astype(str) == str(sel)].iloc[0]
+        st.caption(
+            f"「{sel}」历史涨停 {_intval(row.get('涨停次数'))} 次 · 涉及 {_intval(row.get('股票数'))} 只 · "
+            f"今日 {_intval(row.get('今日家数'))} 只 · 最近 {row.get('最近日期') or '—'}"
+        )
+        dates = research.get("dates") or []
+        trend_dates = dates[-20:] if dates else []
+        sub = (tag_long[tag_long["标签"].astype(str) == str(sel)]
+               if tag_long is not None and not tag_long.empty else pd.DataFrame())
+        day_counts = sub.groupby("涨停日期")["股票代码"].nunique().to_dict() if not sub.empty else {}
+        vals = [_intval(day_counts.get(x)) for x in trend_dates]
+        if trend_dates:
+            maxv = max(vals) if vals else 0
+            bars = []
+            for d0, v in zip(trend_dates, vals):
+                hgt = (4 + int(34 * v / maxv)) if maxv else 3
+                today_cls = " today" if d0 == date_str else ""
+                bars.append(
+                    f'<div class="m-trend-col{today_cls}" title="{_e(d0)} · {v}只">'
+                    f'<div class="m-trend-val">{v if v else ""}</div>'
+                    f'<div class="m-trend-fill" style="height:{hgt}px"></div></div>'
+                )
+            st.markdown('<div class="m-sub-label">近20日该原因涨停家数</div>'
+                        '<div class="m-trend-bars">' + ''.join(bars) + '</div>',
+                        unsafe_allow_html=True)
+            st.caption(f"{trend_dates[0]} ~ {trend_dates[-1]} · 单日最高 {maxv} 只")
+        from modules.limit_research import build_reason_stocks
+        assoc = build_reason_stocks(tag_long, str(sel), h_dates=dates)
+        if assoc is None or assoc.empty:
+            _empty("该原因暂无关联股票")
+            return
+        stock_sort = st.segmented_control(
+            "关联个股排序", ["该原因次数", "最新涨停"], default="该原因次数",
+            key="mob_zt_reason_stock_sort", label_visibility="collapsed",
+        ) or "该原因次数"
+        if stock_sort == "最新涨停":
+            assoc = assoc.sort_values(["最近涨停日", "该原因次数"], ascending=[False, False])
+        else:
+            assoc = assoc.sort_values(["该原因次数", "最近涨停日"], ascending=[False, False])
+        st.caption(f"关联 {len(assoc)} 只 · 按{stock_sort}↓")
+        _paged_stock_list(
+            assoc, _gene_reason_cards, f"{date_str}|gene_reason|{sel}|{stock_sort}",
+            "mob_zt_gene_reason", "该原因暂无关联股票", batch=15,
+        )
+
+
 def render_limit(date_str):
     exclude_st = st.toggle("去除 ST / *ST", value=False, key="mob_zt_ex_st")
     with st.spinner("正在加载涨停数据（HF 按需拉取）..."):
@@ -1097,10 +1525,6 @@ def render_limit(date_str):
         return
     if data.get("stage_hint"):
         st.info(data["stage_hint"])
-    st.caption("数据源：HuggingFace raw · 收盘/竞价行情与涨跌停")
-
-    _grid(_limit_overview_cards(data.get("overview")))
-
     close_df = data.get("close")
     if close_df is None:
         close_df = pd.DataFrame()
@@ -1111,8 +1535,20 @@ def render_limit(date_str):
     if down_df is None:
         down_df = pd.DataFrame()
 
+    with st.spinner("正在整理涨停历史研究数据..."):
+        research = load_limit_research(date_str, exclude_st)
+    st.caption("数据源：HuggingFace raw · 收盘/竞价行情与涨跌停 + metadata 涨停原因历史")
+    hist_status = str(research.get("history_status") or "")
+    if hist_status and not hist_status.startswith("ok"):
+        st.caption(f"历史涨停原因表：{hist_status}（仅展示当日可用统计）")
+
+    _grid(_limit_overview_cards(data.get("overview")))
+    _render_limit_height(research)
+    _render_limit_reason(research, date_str)
+    _render_limit_market(research, date_str)
+
     tab = st.segmented_control(
-        "明细类型", ["涨停明细", "竞价涨停", "跌停明细"], default="涨停明细",
+        "明细类型", ["涨停明细", "竞价涨停", "跌停明细", "涨停基因"], default="涨停明细",
         key="mob_zt_tab", label_visibility="collapsed",
     ) or "涨停明细"
 
@@ -1172,7 +1608,7 @@ def render_limit(date_str):
                 "mob_zt_auc", "暂无竞价涨停数据", batch=20,
             )
 
-    else:
+    elif tab == "跌停明细":
         _section("跌停明细", f"共 {len(down_df)} 只 · 默认按市值排序")
         if down_df.empty:
             _empty("暂无跌停数据")
@@ -1188,6 +1624,10 @@ def render_limit(date_str):
                 view, _down_cards, f"{date_str}|down|{sort_mode}",
                 "mob_zt_down", "暂无跌停数据", batch=20,
             )
+
+    else:
+        _section("涨停基因", "历史涨停原因总表 · 按个股或按原因统计")
+        _render_limit_gene(research, date_str)
 
 
 # ==================== 题材 ====================
