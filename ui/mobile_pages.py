@@ -1143,13 +1143,18 @@ html,body{margin:0;padding:0;background:transparent;font-family:-apple-system,Bl
 .hl-col.sel .hl-bar{background:#b91c1c;box-shadow:0 0 0 2px rgba(185,28,28,.15)}
 .hl-col .hl-tick{font-size:8px;color:#94a3b8;height:10px;line-height:10px;white-space:nowrap;visibility:hidden}
 .hl-col.show-tick .hl-tick{visibility:visible}
-.hl-detail{margin-top:6px;background:#f8fafc;border-radius:10px;padding:7px 9px;min-height:64px}
+.hl-detail{margin-top:6px;background:#f8fafc;border-radius:10px;padding:7px 9px}
 .hl-d-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .hl-d-date{font-size:11px;font-weight:800;color:#334155}
 .hl-d-board{font-size:11px;color:#b91c1c;font-weight:800;white-space:nowrap}
 .hl-d-mid{display:flex;flex-wrap:wrap;gap:3px 9px;font-size:10px;color:#64748b;margin-top:3px}
 .hl-d-bot{font-size:10px;color:#475569;margin-top:4px;line-height:1.45;word-break:break-word}
 .hl-d-bot b{color:#0f172a}
+.hl-top-title{font-size:10px;font-weight:700;color:#475569;margin-bottom:2px}
+.hl-top-item{font-size:10px;color:#475569;line-height:1.5;padding:3px 0;border-bottom:1px dashed #e2e8f0;word-break:break-word}
+.hl-top-item:last-child{border-bottom:none}
+.hl-top-item b{color:#0f172a}
+.hl-top-item .hl-st{color:#b91c1c;font-weight:700}
 </style></head>
 <body><div class="hl-wrap">
   <div class="hl-head"><b>近60日最高连板高度</b><span>点击柱子看当日梯队 · 左右滑动</span></div>
@@ -1176,16 +1181,24 @@ DATA.forEach((d, i) => {
   col.addEventListener('click', () => selectBar(i));
   barsEl.appendChild(col);
 });
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
 function selectBar(i) {
   const d = DATA[i];
   if (!d) return;
   barsEl.querySelectorAll('.hl-col').forEach((el, idx) => el.classList.toggle('sel', idx === i));
-  const topReason = String(d.top_reason || d.top_name || '').replace(/</g, '&lt;');
+  let tops = d.top_list || [];
+  if (!tops.length) tops = [{name: d.top_name || '—', code: d.top_code || '—', reason: d.top_reason || '—'}];
+  const topHtml = tops.map(t =>
+    '<div class="hl-top-item"><b class="' + (t.st ? 'hl-st' : '') + '">' + esc(t.name || '—') + '</b>(' +
+    esc(t.code || '—') + ') ' + esc(t.reason || '—') + '</div>'
+  ).join('');
   detailEl.innerHTML =
-    '<div class="hl-d-top"><span class="hl-d-date">' + d.date + '</span>' +
+    '<div class="hl-d-top"><span class="hl-d-date">' + esc(d.date) + '</span>' +
     '<span class="hl-d-board">最高 ' + d.max_board + ' 板 · 涨停 ' + d.total + ' 只</span></div>' +
     '<div class="hl-d-mid"><span>首板 ' + d.first + '</span><span>2板 ' + d.two + '</span><span>3板+ ' + d.three_plus + '</span></div>' +
-    '<div class="hl-d-bot">最高标：<b>' + (d.top_name || '—') + '</b>(' + (d.top_code || '—') + ') ' + (topReason || '—') + '</div>';
+    '<div class="hl-d-bot"><div class="hl-top-title">最高 ' + d.max_board + ' 板身位（共 ' + tops.length + ' 只）</div>' + topHtml + '</div>';
 }
 if (DATA.length) {
   selectBar(DATA.length - 1);
@@ -1200,7 +1213,7 @@ def _render_limit_height(research):
     if not rows:
         return
     _section("连板高度趋势", "近60个交易日 · 最高连板高度 · 点击柱子看当日梯队")
-    st.iframe(_limit_height_chart_html(rows), height=234)
+    st.iframe(_limit_height_chart_html(rows))
 
 
 def _render_limit_reason(research, date_str):
@@ -1231,7 +1244,7 @@ def _render_limit_reason(research, date_str):
     _grid(cards)
     tags = struct.get("tags") or []
     if tags:
-        cls_map = {"新": "m-chip-red", "持续": "m-chip-muted", "收缩": "m-chip-green"}
+        cls_map = {"新": "m-chip-red", "持续": "m-chip-muted", "收缩": "m-chip-green", "间歇": ""}
 
         def chips_html(items):
             out = []
@@ -1249,7 +1262,12 @@ def _render_limit_reason(research, date_str):
         if len(tags) > 8:
             with st.expander(f"全部原因标签（{len(tags)} 个）"):
                 st.markdown(chips_html(tags[8:]), unsafe_allow_html=True)
-        st.caption("新=前30交易日未出现；收缩=前30日出现≥3日且今日家数低于前5日均值60%；其余为持续")
+        st.markdown(
+            '<div class="m-note"><b>标签状态说明：</b>新=前30个交易日首次出现；'
+            '持续=前30日出现≥3日且今日家数≥前5日均值60%；'
+            '收缩=前30日出现≥3日且今日家数<前5日均值60%；间歇=前30日仅出现1-2日。</div>',
+            unsafe_allow_html=True,
+        )
 
     win_label = st.segmented_control(
         "扩散窗口", ["5日", "10日", "20日"], default="5日",
@@ -1286,6 +1304,7 @@ def _render_limit_reason(research, date_str):
 
     st.markdown('<div class="m-bars">' + ''.join(diff_row_html(r) for r in rows[:8]) + '</div>',
                 unsafe_allow_html=True)
+    st.caption(f"扩散=今日家数≥前{win}日均值1.5倍且至少2只；收缩=低于前{win}日均值60%；其余平稳；无历史均值为新出现")
     if len(rows) > 8:
         with st.expander(f"查看全部原因扩散（{len(rows)} 个）"):
             st.markdown('<div class="m-bars">' + ''.join(diff_row_html(r) for r in rows[8:]) + '</div>',
@@ -1453,21 +1472,27 @@ def _render_limit_gene(research, date_str):
         if summary is None or summary.empty:
             _empty("暂无历史涨停原因数据")
             return
+        st.markdown('<div class="m-sub-label">原因列表排序</div>', unsafe_allow_html=True)
         reason_sort = st.segmented_control(
-            "原因排序", ["涨停次数", "最新出现"], default="涨停次数",
-            key="mob_zt_reason_sort", label_visibility="collapsed",
-        ) or "涨停次数"
-        d = summary.copy()
+            "原因列表排序", ["累计次数", "最新出现"], default="累计次数",
+            key="mob_zt_reason_sort_v2", label_visibility="collapsed",
+        ) or "累计次数"
+        pool = summary.sort_values(["涨停次数", "最近日期"], ascending=[False, False]).head(100).copy()
         if reason_sort == "最新出现":
-            d = d.sort_values(["最近日期", "涨停次数"], ascending=[False, False])
+            d = pool.sort_values(["最近日期", "涨停次数"], ascending=[False, False])
         else:
-            d = d.sort_values(["涨停次数", "最近日期"], ascending=[False, False])
+            d = pool.sort_values(["涨停次数", "最近日期"], ascending=[False, False])
         options = d["标签"].astype(str).tolist()
-        today_opts = d[d["今日家数"] > 0]["标签"].astype(str).tolist() if "今日家数" in d.columns else []
-        default_tag = today_opts[0] if today_opts else (options[0] if options else "")
+        today_rank = summary[summary["今日家数"] > 0].sort_values(
+            ["今日家数", "涨停次数"], ascending=[False, False]
+        ) if "今日家数" in summary.columns else pd.DataFrame()
+        default_tag = str(today_rank.iloc[0]["标签"]) if not today_rank.empty else ""
+        if default_tag not in options:
+            default_tag = options[0] if options else ""
         default_idx = options.index(default_tag) if default_tag in options else 0
+        st.caption(f"原因候选：历史涨停次数前 {len(options)} 个常见标签（一次性长尾已过滤）")
         sel = st.selectbox(
-            "选择原因标签", options, index=default_idx, key=f"mob_zt_reason_select_{date_str}",
+            "选择原因标签", options, index=default_idx, key=f"mob_zt_reason_select_v2_{date_str}",
             label_visibility="collapsed",
         )
         row = d[d["标签"].astype(str) == str(sel)].iloc[0]
@@ -1501,6 +1526,7 @@ def _render_limit_gene(research, date_str):
         if assoc is None or assoc.empty:
             _empty("该原因暂无关联股票")
             return
+        st.markdown('<div class="m-sub-label">关联个股排序</div>', unsafe_allow_html=True)
         stock_sort = st.segmented_control(
             "关联个股排序", ["该原因次数", "最新涨停"], default="该原因次数",
             key="mob_zt_reason_stock_sort", label_visibility="collapsed",

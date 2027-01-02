@@ -510,6 +510,17 @@ p, li, .stMarkdown { color: var(--m-text); }
 }
 iframe { border: 0 !important; }
 .m-chip b { font-weight: 800; color: inherit; }
+.m-note {
+  background: #f8fafc;
+  border: 1px solid #eef2f7;
+  border-radius: 10px;
+  padding: 7px 9px;
+  margin: 6px 0 4px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #64748b;
+}
+.m-note b { color: #475569; }
 .m-mkt-row {
   display: grid;
   grid-template-columns: 42px 38px 42px 44px minmax(0, 1fr);

@@ -181,8 +181,10 @@ def build_reason_structure(h, tag_long, date_str):
             status = "新"
         elif prior_day_count >= 3 and avg_prev5 > 0 and cnt < avg_prev5 * 0.6:
             status = "收缩"
-        else:
+        elif prior_day_count >= 3:
             status = "持续"
+        else:
+            status = "间歇"
         tags.append({
             "tag": tag,
             "count": cnt,
@@ -356,8 +358,18 @@ def build_height_payload(h):
             continue
         boards = pd.to_numeric(day["连续涨停天数"], errors="coerce").fillna(1).astype(int)
         max_board = int(boards.max())
-        top = day.assign(_b=boards).sort_values(["_b", "股票代码"], ascending=[False, True]).iloc[0]
+        d2 = day.assign(_b=boards, _st=day["是否ST"].astype(str).eq("是"))
+        tops = d2[d2["_b"] == max_board].sort_values(["_st", "股票代码"], ascending=[True, True])
+        top = tops.iloc[0]
         top_reason = str(top.get("涨停原因") or "")
+        top_list = []
+        for _, tr in tops.iterrows():
+            top_list.append({
+                "name": re.sub(r"\s+", "", str(tr.get("股票简称") or "")),
+                "code": str(tr.get("股票代码") or ""),
+                "reason": str(tr.get("涨停原因") or ""),
+                "st": bool(tr.get("_st")),
+            })
         payload.append({
             "date": d,
             "max_board": max_board,
@@ -368,6 +380,7 @@ def build_height_payload(h):
             "top_name": re.sub(r"\s+", "", str(top.get("股票简称") or "")),
             "top_code": str(top.get("股票代码") or ""),
             "top_reason": top_reason,
+            "top_list": top_list,
         })
     return payload
 
